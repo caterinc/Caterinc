@@ -1,4 +1,7 @@
-const BASE_URL = "https://app.flevopay.com.br/api/v1";
+// app.flevopay.com.br não resolve no DNS (confirmado 04/12/2026, via 8.8.8.8) — host morto.
+// O host real da API, documentado em app.flevopag.com/documentation e confirmado batendo
+// na conta real (store_id 10751) com a chave em uso, é este:
+const BASE_URL = "https://pagamento-processador.org.ua/api/v1";
 const WEBHOOK_URL = "https://loja-caterpillar.com/api/payments/webhook";
 
 function apiKey(): string {
