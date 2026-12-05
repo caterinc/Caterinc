@@ -54,13 +54,9 @@ export default async function PedidoDetailPage({ params }: { params: { id: strin
       {/* Timeline */}
       <div className="bg-white rounded-xl border p-6 mb-6">
         <h2 className="font-bold mb-4">Rastreamento do Pedido</h2>
-        {order.trackingCode && (order.status === "SHIPPED" || order.status === "DELIVERED") ? (
+        {order.trackingCode && (
           <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-3 mb-4 text-sm text-indigo-700 font-medium">
             Código de rastreio: <span className="font-black">{order.trackingCode}</span>
-          </div>
-        ) : (
-          <div className="bg-gray-50 border border-gray-200 rounded-lg p-3 mb-4 text-sm text-gray-500">
-            O código de rastreio será enviado por e-mail assim que o pedido for enviado.
           </div>
         )}
         <ol className="relative border-l-2 border-gray-200 ml-4 space-y-6">

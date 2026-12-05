@@ -408,7 +408,7 @@ function RastreioPageInner() {
           </div>
           <p className="text-sm text-gray-400">
             Acompanhe cada etapa do seu pedido em tempo real.<br />
-            Use o número do pedido (enviado por e-mail na confirmação da compra).
+            O código de rastreio está na página de confirmação do seu pedido.
           </p>
         </div>
       )}
