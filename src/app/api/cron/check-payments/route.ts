@@ -10,6 +10,59 @@ import { notifyOrderStatusChange } from "@/lib/order-mail";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
+// Avança o pedido sozinho pelo tempo médio de operação (confirmado → 1 dia depois
+// em preparação → 1 dia depois enviado), mandando o e-mail de cada etapa. O admin
+// pode sempre mexer manualmente depois (PATCH /api/pedidos/[id]) — isso só cobre
+// o caso comum. Datas certas é que destravam o próximo cron a pegar; nunca reage
+// num pedido já adiantado manualmente.
+async function advanceOrderStages() {
+  let toProcessing = 0;
+  let toShipped = 0;
+  const oneDayAgo = new Date(Date.now() - ONE_DAY_MS);
+
+  const confirmedOrders = await prisma.order.findMany({
+    where: { status: "CONFIRMED", confirmedAt: { lte: oneDayAgo } },
+  });
+  for (const order of confirmedOrders) {
+    try {
+      await prisma.order.update({
+        where: { id: order.id },
+        data: { status: "PROCESSING", preparingAt: new Date() },
+      });
+      await prisma.orderStatusHistory.create({
+        data: { orderId: order.id, status: "PROCESSING", note: "Avançado automaticamente (1 dia após confirmação)" },
+      });
+      notifyOrderStatusChange(order, order.status, "PROCESSING").catch((e) => console.error("[order-mail] auto-advance:", e));
+      toProcessing++;
+    } catch (e) {
+      console.error(`[Cron/advance] erro ao avançar ${order.orderNumber} para PROCESSING:`, e);
+    }
+  }
+
+  const processingOrders = await prisma.order.findMany({
+    where: { status: "PROCESSING", preparingAt: { lte: oneDayAgo } },
+  });
+  for (const order of processingOrders) {
+    try {
+      await prisma.order.update({
+        where: { id: order.id },
+        data: { status: "SHIPPED", shippedAt: new Date() },
+      });
+      await prisma.orderStatusHistory.create({
+        data: { orderId: order.id, status: "SHIPPED", note: "Avançado automaticamente (1 dia em preparação)" },
+      });
+      notifyOrderStatusChange(order, order.status, "SHIPPED").catch((e) => console.error("[order-mail] auto-advance:", e));
+      toShipped++;
+    } catch (e) {
+      console.error(`[Cron/advance] erro ao avançar ${order.orderNumber} para SHIPPED:`, e);
+    }
+  }
+
+  return { toProcessing, toShipped };
+}
+
 export async function GET(req: NextRequest) {
   const cronSecret = process.env.CRON_SECRET;
   const authHeader = req.headers.get("authorization");
@@ -41,7 +94,7 @@ export async function GET(req: NextRequest) {
 
       await prisma.order.update({
         where: { id: order.id },
-        data: { paymentStatus: "PAID", status: "CONFIRMED" },
+        data: { paymentStatus: "PAID", status: "CONFIRMED", confirmedAt: new Date() },
       });
       await prisma.orderStatusHistory.create({
         data: { orderId: order.id, status: "CONFIRMED", note: "PIX aprovado — detectado via cron (FlevoPay)" },
@@ -81,5 +134,7 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({ checked: pendingOrders.length, confirmed });
+  const { toProcessing, toShipped } = await advanceOrderStages();
+
+  return NextResponse.json({ checked: pendingOrders.length, confirmed, toProcessing, toShipped });
 }

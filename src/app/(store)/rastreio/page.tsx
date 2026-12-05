@@ -3,7 +3,7 @@
 import { useState, useTransition, useRef, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
-import { Search, Package, Clock, Truck, MapPin, CheckCircle2, Loader2, ChevronRight } from "lucide-react";
+import { Search, Package, Clock, Truck, MapPin, CheckCircle2, Mail, Loader2, ChevronRight } from "lucide-react";
 import { DeliveryMap } from "@/components/store/DeliveryMap";
 
 interface TrackItem {
@@ -16,12 +16,15 @@ interface TrackItem {
 
 interface TrackResult {
   orderNumber: string;
+  status: string;
+  shipped: boolean;
   createdAt: string;
   firstName: string;
   city: string;
   state: string;
   deliveryProgress: number;
-  destinationAddress: string;
+  destLat: number | null;
+  destLng: number | null;
   items: TrackItem[];
 }
 
@@ -235,114 +238,133 @@ function RastreioPageInner() {
       {result && (
         <div ref={resultRef} className="max-w-2xl mx-auto px-4 py-8 space-y-5">
 
-          {/* Greeting card */}
-          <div className={`rounded-2xl p-5 border-2 ${currentStageData.bg} border-transparent`}>
-            <div className="flex items-start gap-4">
-              <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${currentStageData.bg} ring-2 ${currentStageData.ring} flex-shrink-0`}>
-                <StageIcon className={`w-6 h-6 ${currentStageData.color}`} />
+          {!result.shipped ? (
+            /* Pedido ainda não enviado — nada de rastro de verdade pra mostrar ainda */
+            <div className="bg-white rounded-2xl border-2 border-cat-yellow p-8 text-center">
+              <div className="w-16 h-16 rounded-full bg-amber-50 flex items-center justify-center mx-auto mb-4">
+                <Mail className="w-8 h-8 text-amber-500" />
               </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-xs text-gray-500 font-medium mb-0.5">Pedido {result.orderNumber}</p>
-                <h2 className="text-lg font-black text-gray-900 leading-tight">
-                  {currentStage === 5
-                    ? `Entregue! Aproveite, ${result.firstName}!`
-                    : `${currentStageData.label}`
-                  }
-                </h2>
-                <p className="text-sm text-gray-600 mt-0.5">{currentStageData.sublabel}</p>
-              </div>
+              <p className="text-xs text-gray-500 font-medium mb-1">Pedido {result.orderNumber}</p>
+              <h2 className="text-lg font-black text-gray-900 mb-2">
+                {result.status === "PROCESSING" ? "Seu pedido está sendo preparado" : "Recebemos seu pedido"}
+              </h2>
+              <p className="text-sm text-gray-500 max-w-sm mx-auto">
+                Aguarde o <span className="font-semibold text-gray-700">código de rastreio</span> chegar no seu e-mail.
+                Assim que o pedido for enviado, ele aparece aqui com o mapa de entrega.
+              </p>
             </div>
-
-            {currentStage < 5 && (
-              <div className="mt-4">
-                <div className="flex items-center justify-between text-xs text-gray-500 mb-2">
-                  <span>Progresso da entrega</span>
-                  <span className="font-semibold">{result.deliveryProgress}%</span>
+          ) : (
+            <>
+              {/* Greeting card */}
+              <div className={`rounded-2xl p-5 border-2 ${currentStageData.bg} border-transparent`}>
+                <div className="flex items-start gap-4">
+                  <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${currentStageData.bg} ring-2 ${currentStageData.ring} flex-shrink-0`}>
+                    <StageIcon className={`w-6 h-6 ${currentStageData.color}`} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs text-gray-500 font-medium mb-0.5">Pedido {result.orderNumber}</p>
+                    <h2 className="text-lg font-black text-gray-900 leading-tight">
+                      {currentStage === 5
+                        ? `Entregue! Aproveite, ${result.firstName}!`
+                        : `${currentStageData.label}`
+                      }
+                    </h2>
+                    <p className="text-sm text-gray-600 mt-0.5">{currentStageData.sublabel}</p>
+                  </div>
                 </div>
-                <ProgressBar pct={result.deliveryProgress} />
-                <p className="text-xs text-gray-500 mt-2 text-right">
-                  Entrega estimada:{" "}
-                  <span className="font-semibold text-gray-800">{getEstimatedDelivery(result.createdAt)}</span>
-                </p>
-              </div>
-            )}
-          </div>
 
-          {/* Mapa de rastreio */}
-          {result.destinationAddress && (
-            <DeliveryMap destinationAddress={result.destinationAddress} progress={result.deliveryProgress} />
-          )}
-
-          {/* Timeline */}
-          <div className="bg-white rounded-2xl border p-6">
-            <h3 className="font-bold text-gray-900 mb-5 text-sm uppercase tracking-wide">
-              Histórico do rastreio
-            </h3>
-            <ol className="space-y-0">
-              {STAGES.slice(0, 6).map((stage, i) => {
-                const Icon = stage.icon;
-                const done = i <= currentStage;
-                const active = i === currentStage;
-                const isLast = i === STAGES.length - 1;
-
-                return (
-                  <li key={stage.id} className="flex gap-4">
-                    {/* Left: line + circle */}
-                    <div className="flex flex-col items-center">
-                      <div className={`
-                        w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 transition-all duration-300
-                        ${active ? `${stage.bg} ring-2 ${stage.ring} shadow-md` : done ? "bg-emerald-50" : "bg-gray-50"}
-                      `}>
-                        <Icon className={`w-4 h-4 ${active ? stage.color : done ? "text-emerald-500" : "text-gray-300"}`} />
-                      </div>
-                      {!isLast && (
-                        <div className={`w-0.5 flex-1 min-h-[28px] my-1 rounded-full ${done && i < currentStage ? "bg-emerald-300" : "bg-gray-100"}`} />
-                      )}
+                {currentStage < 5 && (
+                  <div className="mt-4">
+                    <div className="flex items-center justify-between text-xs text-gray-500 mb-2">
+                      <span>Progresso da entrega</span>
+                      <span className="font-semibold">{result.deliveryProgress}%</span>
                     </div>
+                    <ProgressBar pct={result.deliveryProgress} />
+                    <p className="text-xs text-gray-500 mt-2 text-right">
+                      Entrega estimada:{" "}
+                      <span className="font-semibold text-gray-800">{getEstimatedDelivery(result.createdAt)}</span>
+                    </p>
+                  </div>
+                )}
+              </div>
 
-                    {/* Right: text */}
-                    <div className={`pb-5 ${isLast ? "pb-0" : ""} flex-1 min-w-0`}>
-                      <div className="flex items-center justify-between gap-2">
-                        <p className={`font-semibold text-sm ${active ? "text-gray-900" : done ? "text-gray-700" : "text-gray-300"}`}>
-                          {stage.label}
-                          {active && (
-                            <span className={`ml-2 text-xs font-bold px-2 py-0.5 rounded-full ${stage.bg} ${stage.color}`}>
-                              agora
-                            </span>
+              {/* Mapa de rastreio */}
+              {result.destLat != null && result.destLng != null && (
+                <DeliveryMap destLat={result.destLat} destLng={result.destLng} progress={result.deliveryProgress} />
+              )}
+
+              {/* Timeline */}
+              <div className="bg-white rounded-2xl border p-6">
+                <h3 className="font-bold text-gray-900 mb-5 text-sm uppercase tracking-wide">
+                  Histórico do rastreio
+                </h3>
+                <ol className="space-y-0">
+                  {STAGES.slice(0, 6).map((stage, i) => {
+                    const Icon = stage.icon;
+                    const done = i <= currentStage;
+                    const active = i === currentStage;
+                    const isLast = i === STAGES.length - 1;
+
+                    return (
+                      <li key={stage.id} className="flex gap-4">
+                        {/* Left: line + circle */}
+                        <div className="flex flex-col items-center">
+                          <div className={`
+                            w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 transition-all duration-300
+                            ${active ? `${stage.bg} ring-2 ${stage.ring} shadow-md` : done ? "bg-emerald-50" : "bg-gray-50"}
+                          `}>
+                            <Icon className={`w-4 h-4 ${active ? stage.color : done ? "text-emerald-500" : "text-gray-300"}`} />
+                          </div>
+                          {!isLast && (
+                            <div className={`w-0.5 flex-1 min-h-[28px] my-1 rounded-full ${done && i < currentStage ? "bg-emerald-300" : "bg-gray-100"}`} />
                           )}
-                        </p>
-                        {done && stage.daysStart !== undefined && (
-                          <span className="text-xs text-gray-400 flex-shrink-0">
-                            {stage.daysStart === 0 && i === 0
-                              ? new Date(result.createdAt).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })
-                              : getStageDate(result.createdAt, stage.daysStart)
-                            }
-                          </span>
-                        )}
-                      </div>
-                      <p className={`text-xs mt-0.5 ${done ? "text-gray-500" : "text-gray-300"}`}>
-                        {stage.sublabel}
-                      </p>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-          </div>
+                        </div>
 
-          {/* Delivery destination */}
-          {(result.city || result.state) && (
-            <div className="bg-white rounded-2xl border p-4 flex items-center gap-3">
-              <div className="w-9 h-9 bg-orange-50 rounded-xl flex items-center justify-center flex-shrink-0">
-                <MapPin className="w-4 h-4 text-orange-500" />
+                        {/* Right: text */}
+                        <div className={`pb-5 ${isLast ? "pb-0" : ""} flex-1 min-w-0`}>
+                          <div className="flex items-center justify-between gap-2">
+                            <p className={`font-semibold text-sm ${active ? "text-gray-900" : done ? "text-gray-700" : "text-gray-300"}`}>
+                              {stage.label}
+                              {active && (
+                                <span className={`ml-2 text-xs font-bold px-2 py-0.5 rounded-full ${stage.bg} ${stage.color}`}>
+                                  agora
+                                </span>
+                              )}
+                            </p>
+                            {done && stage.daysStart !== undefined && (
+                              <span className="text-xs text-gray-400 flex-shrink-0">
+                                {stage.daysStart === 0 && i === 0
+                                  ? new Date(result.createdAt).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })
+                                  : getStageDate(result.createdAt, stage.daysStart)
+                                }
+                              </span>
+                            )}
+                          </div>
+                          <p className={`text-xs mt-0.5 ${done ? "text-gray-500" : "text-gray-300"}`}>
+                            {stage.sublabel}
+                          </p>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
               </div>
-              <div>
-                <p className="text-xs text-gray-500 font-medium">Destino</p>
-                <p className="font-semibold text-sm text-gray-800">
-                  {[result.city, result.state].filter(Boolean).join(" — ")}
-                </p>
-              </div>
-            </div>
+
+              {/* Delivery destination */}
+              {(result.city || result.state) && (
+                <div className="bg-white rounded-2xl border p-4 flex items-center gap-3">
+                  <div className="w-9 h-9 bg-orange-50 rounded-xl flex items-center justify-center flex-shrink-0">
+                    <MapPin className="w-4 h-4 text-orange-500" />
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500 font-medium">Destino</p>
+                    <p className="font-semibold text-sm text-gray-800">
+                      {[result.city, result.state].filter(Boolean).join(" — ")}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </>
           )}
 
           {/* Items */}

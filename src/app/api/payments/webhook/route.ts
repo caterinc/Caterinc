@@ -88,7 +88,7 @@ export async function POST(req: NextRequest) {
 
     await prisma.order.update({
       where: { id: order.id },
-      data: { paymentStatus: "PAID", status: "CONFIRMED" },
+      data: { paymentStatus: "PAID", status: "CONFIRMED", confirmedAt: new Date() },
     });
     await prisma.orderStatusHistory.create({
       data: { orderId: order.id, status: "CONFIRMED", note: `PIX aprovado via webhook FlevoPay (${flevopayId})` },

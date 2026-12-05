@@ -2,7 +2,7 @@
 
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { CheckCircle, Copy, Check, Truck, Package, MessageCircle } from "lucide-react";
+import { CheckCircle, Copy, Check, Truck, Package, Mail, MessageCircle } from "lucide-react";
 import { useState, useEffect } from "react";
 import { copyToClipboard } from "@/lib/utils";
 
@@ -11,12 +11,16 @@ export default function PedidoConfirmadoPage() {
   const orderNumber = String(params.orderNumber || "");
   const [copied, setCopied] = useState(false);
   const [trackingCode, setTrackingCode] = useState<string | null>(null);
+  const [shipped, setShipped] = useState(false);
 
   useEffect(() => {
     if (!orderNumber) return;
     fetch(`/api/rastreio?numero=${encodeURIComponent(orderNumber)}`)
       .then((r) => r.json())
-      .then((d: { trackingCode?: string }) => { if (d.trackingCode) setTrackingCode(d.trackingCode); })
+      .then((d: { trackingCode?: string; shipped?: boolean }) => {
+        if (d.trackingCode) setTrackingCode(d.trackingCode);
+        setShipped(!!d.shipped);
+      })
       .catch(() => {});
   }, [orderNumber]);
 
@@ -122,13 +126,20 @@ export default function PedidoConfirmadoPage() {
 
         {/* Actions */}
         <div className="flex flex-col gap-3">
-          <Link
-            href="/rastreio"
-            className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl font-black text-base bg-cat-yellow text-cat-black hover:brightness-95 transition-all"
-          >
-            <Truck className="w-5 h-5" />
-            Rastrear meu pedido
-          </Link>
+          {shipped ? (
+            <Link
+              href="/rastreio"
+              className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl font-black text-base bg-cat-yellow text-cat-black hover:brightness-95 transition-all"
+            >
+              <Truck className="w-5 h-5" />
+              Rastrear meu pedido
+            </Link>
+          ) : (
+            <div className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl font-bold text-sm bg-gray-100 text-gray-500 text-center px-4">
+              <Mail className="w-4 h-4 flex-shrink-0" />
+              Aguarde o código de rastreio chegar no seu e-mail
+            </div>
+          )}
           <Link
             href="/produtos"
             className="w-full flex items-center justify-center py-3 rounded-xl font-semibold text-sm border border-gray-200 text-gray-700 hover:bg-gray-50 transition-all"

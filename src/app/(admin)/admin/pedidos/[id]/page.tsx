@@ -133,7 +133,7 @@ export default async function AdminOrderDetailPage({ params }: { params: { id: s
 
         <div className="space-y-4">
           {/* Actions */}
-          <OrderActions order={{ id: order.id, status: order.status, trackingCode: order.trackingCode, deliveryProgress: order.deliveryProgress }} />
+          <OrderActions order={{ id: order.id, status: order.status, trackingCode: order.trackingCode, deliveryProgress: order.deliveryProgress, deliveryProgressAuto: order.deliveryProgressAuto }} />
 
           {/* Payment */}
           <div className="bg-white rounded-xl border p-5">

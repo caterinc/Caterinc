@@ -39,13 +39,14 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   }
 
   const body = await req.json();
-  const { status, trackingCode, note, paymentStatus, deliveryProgress } = body;
+  const { status, trackingCode, note, paymentStatus, deliveryProgress, deliveryProgressAuto } = body;
 
   const current = await prisma.order.findUnique({ where: { id: params.id } });
   if (!current) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const updateData: Record<string, unknown> = {};
   if (paymentStatus) updateData.paymentStatus = paymentStatus;
+  if (deliveryProgressAuto !== undefined) updateData.deliveryProgressAuto = Boolean(deliveryProgressAuto);
   if (deliveryProgress !== undefined) {
     updateData.deliveryProgress = Math.max(0, Math.min(100, Math.round(Number(deliveryProgress))));
   }
@@ -62,6 +63,13 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     effectiveStatus = "SHIPPED";
   }
   if (trackingCode !== undefined) updateData.trackingCode = trackingCode;
+
+  // Âncora do progresso automático: grava quando o pedido entrou em cada etapa.
+  if (effectiveStatus && effectiveStatus !== current.status) {
+    if (effectiveStatus === "CONFIRMED") updateData.confirmedAt = new Date();
+    if (effectiveStatus === "PROCESSING") updateData.preparingAt = new Date();
+    if (effectiveStatus === "SHIPPED") updateData.shippedAt = new Date();
+  }
 
   const order = await prisma.$transaction(async (tx) => {
     const updated = await tx.order.update({

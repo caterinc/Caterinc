@@ -11,7 +11,7 @@ import { ORDER_STATUS_LABELS } from "@/lib/utils";
 const STATUSES = ["PENDING", "CONFIRMED", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED", "REFUNDED"];
 
 interface Props {
-  order: { id: string; status: string; trackingCode: string | null; deliveryProgress: number };
+  order: { id: string; status: string; trackingCode: string | null; deliveryProgress: number; deliveryProgressAuto: boolean };
 }
 
 export function OrderActions({ order }: Props) {
@@ -19,6 +19,7 @@ export function OrderActions({ order }: Props) {
   const [status, setStatus] = useState(order.status);
   const [trackingCode, setTrackingCode] = useState(order.trackingCode || "");
   const [deliveryProgress, setDeliveryProgress] = useState(order.deliveryProgress);
+  const [deliveryProgressAuto, setDeliveryProgressAuto] = useState(order.deliveryProgressAuto);
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -27,7 +28,7 @@ export function OrderActions({ order }: Props) {
     const res = await fetch(`/api/pedidos/${order.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status, trackingCode, note, deliveryProgress }),
+      body: JSON.stringify({ status, trackingCode, note, deliveryProgress, deliveryProgressAuto }),
     });
     setLoading(false);
 
@@ -60,17 +61,35 @@ export function OrderActions({ order }: Props) {
         <Input value={trackingCode} onChange={(e) => setTrackingCode(e.target.value)} placeholder="BR123456789BR" className="mt-1" />
       </div>
       <div>
-        <Label>Progresso da entrega no mapa: {deliveryProgress}%</Label>
-        <input
-          type="range"
-          min={0}
-          max={100}
-          step={5}
-          value={deliveryProgress}
-          onChange={(e) => setDeliveryProgress(Number(e.target.value))}
-          className="w-full mt-2 accent-cat-black"
-        />
-        <p className="text-xs text-gray-400 mt-1">Move o marcador do pedido no mapa de rastreio do cliente.</p>
+        <div className="flex items-center justify-between">
+          <Label>Progresso da entrega no mapa</Label>
+          <label className="flex items-center gap-1.5 text-xs text-gray-500 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={deliveryProgressAuto}
+              onChange={(e) => setDeliveryProgressAuto(e.target.checked)}
+            />
+            Automático (1x/dia desde o envio)
+          </label>
+        </div>
+        {deliveryProgressAuto ? (
+          <p className="text-xs text-gray-400 mt-2">
+            Calculado sozinho pelo tempo desde o envio (~15 dias até 100%). Desmarca a caixa acima pra ajustar na mão (frete melhor, etc).
+          </p>
+        ) : (
+          <>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={deliveryProgress}
+              onChange={(e) => setDeliveryProgress(Number(e.target.value))}
+              className="w-full mt-2 accent-cat-black"
+            />
+            <p className="text-xs text-gray-400 mt-1">{deliveryProgress}% — move o marcador do pedido no mapa de rastreio do cliente.</p>
+          </>
+        )}
       </div>
       <div>
         <Label>Nota interna</Label>

@@ -26,9 +26,14 @@ export async function POST(req: NextRequest) {
     select: { id: true, status: true, orderNumber: true, email: true, shippingAddress: true, trackingCode: true },
   });
 
+  const timestampField =
+    orderStatus === "CONFIRMED" ? "confirmedAt" :
+    orderStatus === "PROCESSING" ? "preparingAt" :
+    orderStatus === "SHIPPED" ? "shippedAt" : null;
+
   await prisma.order.updateMany({
     where: { id: { in: orderIds } },
-    data: { status: orderStatus },
+    data: { status: orderStatus, ...(timestampField ? { [timestampField]: new Date() } : {}) },
   });
 
   await prisma.orderStatusHistory.createMany({

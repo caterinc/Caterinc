@@ -154,7 +154,11 @@ model Order {
   addressId       String?
   shippingAddress Json
   trackingCode    String?
-  deliveryProgress Int      @default(0) // 0-100, controlado manualmente pelo admin (mapa de rastreio)
+  deliveryProgress Int      @default(0) // 0-100 — só usado quando deliveryProgressAuto=false (override manual)
+  deliveryProgressAuto Boolean @default(true) // true = calcula % sozinho a partir de shippedAt; false = usa deliveryProgress
+  confirmedAt     DateTime? // quando status virou CONFIRMED (pagamento aprovado)
+  preparingAt     DateTime? // quando status virou PROCESSING
+  shippedAt       DateTime? // quando status virou SHIPPED — âncora do cálculo automático de progresso
   paymentMethod   String?   // pix | card | boleto
   mpPaymentId     String?   // Mercado Pago payment ID
   paymentProofUrl String?   // comprovante de pagamento anexado pelo cliente
