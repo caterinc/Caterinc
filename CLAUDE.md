@@ -130,6 +130,17 @@ Configurado no cron-job.org para checar pagamentos PIX pendentes:
 
 ---
 
+## E-mails automáticos do pedido
+
+- Motor: `src/lib/mailer.ts` (`sendMail`, mesmo padrão usado em outros projetos: Resend se houver `RESEND_API_KEY`+`MAIL_FROM`, senão SMTP via `SMTP_USER`+`SMTP_PASS` (Gmail com senha de app), senão modo `dev` (loga no console) fora de produção, senão `off` — nunca lança erro).
+- Templates e disparo: `src/lib/order-mail.ts` → `notifyOrderStatusChange(order, statusAnterior, statusNovo)`. Decide pela própria transição de status, sem fila:
+  - `PENDING → CONFIRMED`: "pedido confirmado" (chamado no webhook FlevoPay, no cron `check-payments`, no PATCH manual do admin e no bulk-status)
+  - `→ PROCESSING`: "pedido em preparação"
+  - `→ SHIPPED`: "pedido enviado" com o código de rastreio real (só envia se `trackingCode` existir)
+- **Sem env vars de e-mail configuradas, fica em modo `off`/`dev`: não quebra nada, só não envia.** Para ativar de verdade: colocar `SMTP_USER`/`SMTP_PASS` (conta Gmail + senha de app, exige verificação em 2 etapas) nas Environment Variables do projeto na Vercel e republicar.
+- `trackingCode` é gerado **no momento da criação do pedido** (`src/app/api/payments/create/route.ts`), antes de qualquer envio real — por isso ele só é **mostrado ao cliente** (página de pedido confirmado, "Meus Pedidos", detalhe do pedido) quando `status` já é `SHIPPED`/`DELIVERED`; antes disso o cliente só vê o número do pedido e é avisado que vai receber e-mails.
+- `/rastreio` aceita `?numero=` na URL (usado no link dos e-mails) além do campo de busca manual.
+
 ## Pagamento — Slimmpay
 
 - Auth: `Basic Base64(SLIMMPAY_PUBLIC_KEY:SLIMMPAY_SECRET_KEY)`
