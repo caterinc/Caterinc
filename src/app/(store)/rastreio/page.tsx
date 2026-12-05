@@ -4,6 +4,7 @@ import { useState, useTransition, useRef, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { Search, Package, Clock, Truck, MapPin, CheckCircle2, Loader2, ChevronRight } from "lucide-react";
+import { DeliveryMap } from "@/components/store/DeliveryMap";
 
 interface TrackItem {
   name: string;
@@ -19,6 +20,8 @@ interface TrackResult {
   firstName: string;
   city: string;
   state: string;
+  deliveryProgress: number;
+  destinationAddress: string;
   items: TrackItem[];
 }
 
@@ -91,16 +94,13 @@ const STAGES = [
   },
 ];
 
-function getStage(createdAt: string) {
-  const ms = Date.now() - new Date(createdAt).getTime();
-  const hours = ms / 1000 / 3600;
-  const days = hours / 24;
-
-  if (days >= 13) return 5;
-  if (days >= 6) return 4;
-  if (days >= 3) return 3;
-  if (days >= 1) return 2;
-  return 1;
+function getStageFromProgress(pct: number) {
+  if (pct >= 100) return 5;
+  if (pct >= 75) return 4;
+  if (pct >= 50) return 3;
+  if (pct >= 25) return 2;
+  if (pct > 0) return 1;
+  return 0;
 }
 
 function getEstimatedDelivery(createdAt: string) {
@@ -115,8 +115,7 @@ function getStageDate(createdAt: string, daysOffset: number) {
   return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 }
 
-function ProgressBar({ current, total }: { current: number; total: number }) {
-  const pct = Math.round((current / (total - 1)) * 100);
+function ProgressBar({ pct }: { pct: number }) {
   return (
     <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
       <div
@@ -186,7 +185,7 @@ function RastreioPageInner() {
     });
   };
 
-  const currentStage = result ? getStage(result.createdAt) : 0;
+  const currentStage = result ? getStageFromProgress(result.deliveryProgress) : 0;
   const currentStageData = STAGES[currentStage];
   const StageIcon = currentStageData?.icon || Package;
 
@@ -258,9 +257,9 @@ function RastreioPageInner() {
               <div className="mt-4">
                 <div className="flex items-center justify-between text-xs text-gray-500 mb-2">
                   <span>Progresso da entrega</span>
-                  <span className="font-semibold">{Math.round((currentStage / 5) * 100)}%</span>
+                  <span className="font-semibold">{result.deliveryProgress}%</span>
                 </div>
-                <ProgressBar current={currentStage} total={6} />
+                <ProgressBar pct={result.deliveryProgress} />
                 <p className="text-xs text-gray-500 mt-2 text-right">
                   Entrega estimada:{" "}
                   <span className="font-semibold text-gray-800">{getEstimatedDelivery(result.createdAt)}</span>
@@ -268,6 +267,11 @@ function RastreioPageInner() {
               </div>
             )}
           </div>
+
+          {/* Mapa de rastreio */}
+          {result.destinationAddress && (
+            <DeliveryMap destinationAddress={result.destinationAddress} progress={result.deliveryProgress} />
+          )}
 
           {/* Timeline */}
           <div className="bg-white rounded-2xl border p-6">

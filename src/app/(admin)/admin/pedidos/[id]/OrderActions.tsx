@@ -11,13 +11,14 @@ import { ORDER_STATUS_LABELS } from "@/lib/utils";
 const STATUSES = ["PENDING", "CONFIRMED", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED", "REFUNDED"];
 
 interface Props {
-  order: { id: string; status: string; trackingCode: string | null };
+  order: { id: string; status: string; trackingCode: string | null; deliveryProgress: number };
 }
 
 export function OrderActions({ order }: Props) {
   const router = useRouter();
   const [status, setStatus] = useState(order.status);
   const [trackingCode, setTrackingCode] = useState(order.trackingCode || "");
+  const [deliveryProgress, setDeliveryProgress] = useState(order.deliveryProgress);
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -26,7 +27,7 @@ export function OrderActions({ order }: Props) {
     const res = await fetch(`/api/pedidos/${order.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status, trackingCode, note }),
+      body: JSON.stringify({ status, trackingCode, note, deliveryProgress }),
     });
     setLoading(false);
 
@@ -57,6 +58,19 @@ export function OrderActions({ order }: Props) {
       <div>
         <Label>Código de Rastreio</Label>
         <Input value={trackingCode} onChange={(e) => setTrackingCode(e.target.value)} placeholder="BR123456789BR" className="mt-1" />
+      </div>
+      <div>
+        <Label>Progresso da entrega no mapa: {deliveryProgress}%</Label>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={5}
+          value={deliveryProgress}
+          onChange={(e) => setDeliveryProgress(Number(e.target.value))}
+          className="w-full mt-2 accent-cat-black"
+        />
+        <p className="text-xs text-gray-400 mt-1">Move o marcador do pedido no mapa de rastreio do cliente.</p>
       </div>
       <div>
         <Label>Nota interna</Label>

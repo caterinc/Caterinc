@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { formatAddressForMap } from "@/lib/delivery-map";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,7 @@ export async function GET(req: NextRequest) {
       trackingCode: true,
       createdAt: true,
       shippingAddress: true,
+      deliveryProgress: true,
       items: {
         select: { name: true, image: true, size: true, color: true, quantity: true },
       },
@@ -31,6 +33,8 @@ export async function GET(req: NextRequest) {
     firstName: addr?.name?.split(" ")[0] || "Cliente",
     city: addr?.city || "",
     state: addr?.state || "",
+    deliveryProgress: order.deliveryProgress,
+    destinationAddress: formatAddressForMap(addr),
     items: order.items,
   });
 }

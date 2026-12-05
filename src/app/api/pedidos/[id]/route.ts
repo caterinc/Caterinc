@@ -39,13 +39,16 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   }
 
   const body = await req.json();
-  const { status, trackingCode, note, paymentStatus } = body;
+  const { status, trackingCode, note, paymentStatus, deliveryProgress } = body;
 
   const current = await prisma.order.findUnique({ where: { id: params.id } });
   if (!current) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const updateData: Record<string, unknown> = {};
   if (paymentStatus) updateData.paymentStatus = paymentStatus;
+  if (deliveryProgress !== undefined) {
+    updateData.deliveryProgress = Math.max(0, Math.min(100, Math.round(Number(deliveryProgress))));
+  }
 
   // When tracking code is set → auto-advance to SHIPPED
   let effectiveStatus: OrderStatus | undefined = status as OrderStatus | undefined;
