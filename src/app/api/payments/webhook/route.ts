@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { sendUtmifyEvent } from "@/lib/utmify";
 import { sendMetaEvent, type PixelSource } from "@/lib/meta-capi";
+import { notifyOrderStatusChange } from "@/lib/order-mail";
 
 export const dynamic = "force-dynamic";
 
@@ -94,6 +95,7 @@ export async function POST(req: NextRequest) {
     });
 
     await log(flevopayId, flevopayStatus, `confirmado: ${order.orderNumber} R$${order.total}`);
+    notifyOrderStatusChange(order, order.status, "CONFIRMED").catch((e) => console.error("[order-mail] webhook:", e));
     await firePostPaymentEvents(order);
     console.log("[Webhook/FlevoPay] confirmado:", order.orderNumber);
     return NextResponse.json({ received: true, confirmed: order.orderNumber });

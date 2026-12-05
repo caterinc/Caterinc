@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { OrderStatus } from "@prisma/client";
+import { notifyOrderStatusChange } from "@/lib/order-mail";
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
@@ -80,6 +81,10 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
     return updated;
   });
+
+  if (effectiveStatus && effectiveStatus !== current.status) {
+    notifyOrderStatusChange(order, current.status, effectiveStatus).catch((e) => console.error("[order-mail] pedidos/[id]:", e));
+  }
 
   return NextResponse.json(order);
 }

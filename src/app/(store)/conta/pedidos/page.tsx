@@ -57,7 +57,7 @@ export default async function PedidosPage() {
                   </span>
                 ))}
               </div>
-              {order.trackingCode && (
+              {order.trackingCode && (order.status === "SHIPPED" || order.status === "DELIVERED") && (
                 <p className="text-xs text-indigo-600 mt-2 font-medium">
                   Rastreio: {order.trackingCode}
                 </p>

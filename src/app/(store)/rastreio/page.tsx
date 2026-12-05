@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition, useRef, useEffect } from "react";
+import { useState, useTransition, useRef, useEffect, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { Search, Package, Clock, Truck, MapPin, CheckCircle2, Loader2, ChevronRight } from "lucide-react";
 
@@ -129,6 +130,15 @@ function ProgressBar({ current, total }: { current: number; total: number }) {
 const LS_KEY = "cat_rastreio_codigo";
 
 export default function RastreioPage() {
+  return (
+    <Suspense fallback={null}>
+      <RastreioPageInner />
+    </Suspense>
+  );
+}
+
+function RastreioPageInner() {
+  const searchParams = useSearchParams();
   const [numero, setNumero] = useState("");
   const [result, setResult] = useState<TrackResult | null>(null);
   const [error, setError] = useState("");
@@ -140,14 +150,19 @@ export default function RastreioPage() {
     if (result) resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [result]);
 
-  // Auto-load saved code on mount
+  // Pedido/código veio por link (ex: e-mail de pedido enviado) → busca direto.
+  // Senão, carrega o último código buscado pelo cliente neste navegador.
   useEffect(() => {
-    const saved = localStorage.getItem(LS_KEY);
+    const fromLink = searchParams.get("numero")?.trim().toUpperCase();
+    const saved = fromLink || localStorage.getItem(LS_KEY);
     if (!saved) return;
     setNumero(saved);
     startTransition(async () => {
       const res = await fetch(`/api/rastreio?numero=${encodeURIComponent(saved)}`);
-      if (res.ok) setResult(await res.json());
+      if (res.ok) {
+        setResult(await res.json());
+        localStorage.setItem(LS_KEY, saved);
+      }
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -393,7 +408,7 @@ export default function RastreioPage() {
           </div>
           <p className="text-sm text-gray-400">
             Acompanhe cada etapa do seu pedido em tempo real.<br />
-            O código de rastreio está na página de confirmação do seu pedido.
+            Use o número do pedido (enviado por e-mail na confirmação da compra).
           </p>
         </div>
       )}

@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { OrderStatus } from "@prisma/client";
+import { notifyOrderStatusChange } from "@/lib/order-mail";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,11 @@ export async function POST(req: NextRequest) {
 
   const orderStatus = status as OrderStatus;
 
+  const before = await prisma.order.findMany({
+    where: { id: { in: orderIds } },
+    select: { id: true, status: true, orderNumber: true, email: true, shippingAddress: true, trackingCode: true },
+  });
+
   await prisma.order.updateMany({
     where: { id: { in: orderIds } },
     data: { status: orderStatus },
@@ -32,6 +38,11 @@ export async function POST(req: NextRequest) {
       note: "Status atualizado em massa pelo admin",
     })),
   });
+
+  for (const o of before) {
+    if (o.status === orderStatus) continue;
+    notifyOrderStatusChange(o, o.status, orderStatus).catch((e) => console.error("[order-mail] bulk-status:", e));
+  }
 
   return NextResponse.json({ ok: true, updated: orderIds.length });
 }

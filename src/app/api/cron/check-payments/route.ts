@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { sendUtmifyEvent } from "@/lib/utmify";
 import { sendMetaEvent, type PixelSource } from "@/lib/meta-capi";
 import { flevopayGetTransaction } from "@/lib/flevopay";
+import { notifyOrderStatusChange } from "@/lib/order-mail";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -45,6 +46,8 @@ export async function GET(req: NextRequest) {
       await prisma.orderStatusHistory.create({
         data: { orderId: order.id, status: "CONFIRMED", note: "PIX aprovado — detectado via cron (FlevoPay)" },
       });
+
+      notifyOrderStatusChange(order, order.status, "CONFIRMED").catch((e) => console.error("[order-mail] cron:", e));
 
       const addr = order.shippingAddress as Record<string, string> | null;
       const utms = (order as unknown as { utmData: Record<string, string> | null }).utmData;
