@@ -97,13 +97,13 @@ const STAGES = [
   },
 ];
 
+// Essa barra só aparece depois que o pedido já foi enviado (branch "shipped"),
+// ou seja "Pedido recebido" e "Preparando" já ficaram pra trás — a % mede só o
+// trecho de entrega, então o progresso tem que mapear a partir de "Enviado".
 function getStageFromProgress(pct: number) {
   if (pct >= 100) return 5;
-  if (pct >= 75) return 4;
-  if (pct >= 50) return 3;
-  if (pct >= 25) return 2;
-  if (pct > 0) return 1;
-  return 0;
+  if (pct > 0) return 4;
+  return 3;
 }
 
 function getEstimatedDelivery(createdAt: string) {
