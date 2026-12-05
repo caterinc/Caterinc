@@ -162,8 +162,11 @@ function RastreioPageInner() {
     startTransition(async () => {
       const res = await fetch(`/api/rastreio?numero=${encodeURIComponent(saved)}`);
       if (res.ok) {
-        setResult(await res.json());
-        localStorage.setItem(LS_KEY, saved);
+        const data = await res.json();
+        if (data.status !== "PENDING") {
+          setResult(data);
+          localStorage.setItem(LS_KEY, saved);
+        }
       }
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -179,6 +182,12 @@ function RastreioPageInner() {
       const res = await fetch(`/api/rastreio?numero=${encodeURIComponent(n)}`);
       if (res.ok) {
         const data = await res.json();
+        // Pagamento ainda não confirmado (PIX gerado mas não pago) — quem não
+        // comprou de verdade não enxerga nada aqui, mesma mensagem de "não achou".
+        if (data.status === "PENDING") {
+          setError("Pedido não encontrado. Confira o código e tente novamente.");
+          return;
+        }
         setResult(data);
         localStorage.setItem(LS_KEY, n);
       } else {
