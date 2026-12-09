@@ -35,7 +35,11 @@ interface RawEvent {
 export async function POST(req: NextRequest) {
   const headers = corsHeaders(req.headers.get("origin"));
   try {
-    const { sessionId, events } = await req.json() as { sessionId: string; events: RawEvent[] };
+    const { sessionId: bodySessionId, events } = await req.json() as { sessionId?: string; events: RawEvent[] };
+    // Mesma origem: o cookie httpOnly _sid identifica a sessão. A VSL
+    // (forces-one.com) é cross-origin e não tem acesso a esse cookie, então
+    // continua mandando sessionId no corpo, como antes.
+    const sessionId = req.cookies.get("_sid")?.value || bodySessionId;
     if (!sessionId || !Array.isArray(events) || events.length === 0) {
       return NextResponse.json({ ok: false }, { headers });
     }

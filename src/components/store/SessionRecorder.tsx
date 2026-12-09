@@ -3,10 +3,6 @@
 import { useEffect, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 
-function getSessionId(): string {
-  try { return localStorage.getItem("_sid") || ""; } catch { return ""; }
-}
-
 function getPageKey(pathname: string): string {
   if (pathname === "/" || pathname === "") return "home";
   if (pathname.startsWith("/produtos/")) return "product";
@@ -69,14 +65,14 @@ export function SessionRecorder() {
   }
 
   function flush() {
-    if (isMirror) return;
-    const sid = getSessionId();
-    if (!sid || queueRef.current.length === 0) return;
+    if (isMirror || queueRef.current.length === 0) return;
     const events = queueRef.current.splice(0);
+    // sessionId não precisa mais viajar daqui — o servidor identifica a
+    // sessão pelo cookie httpOnly _sid.
     fetch("/api/session-events", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId: sid, events }),
+      body: JSON.stringify({ events }),
     }).catch(() => {});
   }
 

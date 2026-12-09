@@ -60,17 +60,14 @@ export function AddToCartButton({ product, sizes, colors }: Props) {
 
     toast({ title: "Adicionado ao carrinho!", variant: "success" });
 
-    // AddToCart via CAPI — loja invisível, evento aparece na VSL
+    // AddToCart via CAPI — loja invisível, evento aparece na VSL.
+    // fbc/fbp/externalId/pixelSource não viajam mais daqui — o servidor lê
+    // tudo isso do cookie httpOnly _sid.
     try {
-      const fbc = localStorage.getItem("_fbc");
-      const fbp = localStorage.getItem("_fbp");
-      const externalId = localStorage.getItem("_sid");
-      const pixelSource = localStorage.getItem("_pxsrc");
       fetch("/api/payments/add-to-cart", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          fbc, fbp, externalId, pixelSource,
           value: selectedVariant.price ? Number(selectedVariant.price) : Number(product.price),
           currency: "BRL",
           contentId: product.id,

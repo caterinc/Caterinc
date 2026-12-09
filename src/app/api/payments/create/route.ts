@@ -5,6 +5,7 @@ import { sanitizeString, sanitizeEmail, sanitizeInt, verifyOrigin } from "@/lib/
 import { sendUtmifyEvent } from "@/lib/utmify";
 import { sendMetaEvent, type PixelSource } from "@/lib/meta-capi";
 import { gatewayConfigured, gatewayCreatePix } from "@/lib/payment-gateway";
+import { getAttribution } from "@/lib/attribution";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -35,13 +36,28 @@ export async function POST(req: NextRequest) {
   let body: {
     personal?: PersonalInput; address?: AddressInput; paymentMethod?: string;
     cartItems?: CartItemInput[]; consent?: boolean; shippingMethodId?: string | null;
-    utmData?: Record<string, string> | null;
-    fbc?: string | null; fbp?: string | null; externalId?: string | null; pixelSource?: PixelSource | null;
   };
   try { body = await req.json(); }
   catch { return NextResponse.json({ error: "Payload invalido" }, { status: 400 }); }
 
-  const { personal, address, cartItems, consent, shippingMethodId, utmData, fbc, fbp, externalId, pixelSource } = body;
+  const { personal, address, cartItems, consent, shippingMethodId } = body;
+
+  // utmData/fbc/fbp/externalId/pixelSource não vêm mais do cliente — ficam
+  // gravados no servidor, ligados ao cookie httpOnly _sid.
+  const sid = req.cookies.get("_sid")?.value || null;
+  const attribution = sid ? await getAttribution(sid) : null;
+  const utmData: Record<string, string> = {};
+  if (attribution?.utmSource) utmData.utm_source = attribution.utmSource;
+  if (attribution?.utmMedium) utmData.utm_medium = attribution.utmMedium;
+  if (attribution?.utmCampaign) utmData.utm_campaign = attribution.utmCampaign;
+  if (attribution?.utmContent) utmData.utm_content = attribution.utmContent;
+  if (attribution?.utmTerm) utmData.utm_term = attribution.utmTerm;
+  if (attribution?.src) utmData.src = attribution.src;
+  if (attribution?.sck) utmData.sck = attribution.sck;
+  const fbc = attribution?.fbc || null;
+  const fbp = attribution?.fbp || null;
+  const externalId = sid;
+  const pixelSource = (attribution?.pxsrc as PixelSource | null) || null;
 
   if (!consent) return NextResponse.json({ error: "Consentimento LGPD obrigatorio" }, { status: 400 });
   if (!personal || !address || !cartItems || cartItems.length === 0)
