@@ -4,11 +4,7 @@
 import { flevopayConfigured, flevopayCreatePix, flevopayGetTransaction } from "./flevopay";
 import { paradiseConfigured, paradiseCreatePix, paradiseGetTransaction } from "./paradise";
 
-// Paradise ainda não processa de verdade (ver aviso dado ao usuário em 08/12/2026:
-// toda transação de teste voltou erro genérico do acquirer "TenantBank", mesmo com
-// a chave válida — provável conta/loja ainda não ativada do lado da Paradise).
-// Só trocar pra "paradise" depois de confirmar uma transação de teste bem-sucedida.
-const ACTIVE_GATEWAY: "flevopay" | "paradise" = "flevopay";
+const ACTIVE_GATEWAY: "flevopay" | "paradise" = "paradise";
 
 export const activeGatewayName = ACTIVE_GATEWAY;
 
