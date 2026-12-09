@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
+import { getAttribution } from "@/lib/attribution";
 
 export const dynamic = "force-dynamic";
 
@@ -37,29 +38,39 @@ export async function POST(req: NextRequest) {
       source?: string;
       returning?: boolean;
     };
-    if (!sessionId || !page) return NextResponse.json({ ok: false }, { headers });
+    // Chamada da própria loja (mesma origem): o cookie httpOnly _sid identifica
+    // a sessão, e a origem (meta/direct) vem do que já foi gravado em
+    // ClientAttribution — não precisa (nem pode) vir do corpo da requisição.
+    // A VSL (forces-one.com) é cross-origin e não tem acesso a esse cookie,
+    // então continua mandando sessionId/source no corpo, como antes.
+    const cookieSid = req.cookies.get("_sid")?.value;
+    const sid = cookieSid || sessionId;
+    if (!sid || !page) return NextResponse.json({ ok: false }, { headers });
+
+    const attribution = cookieSid ? await getAttribution(cookieSid) : null;
+    const resolvedSource = attribution?.src || source || "direct";
 
     const typingJson = typing as Prisma.InputJsonValue | undefined;
 
     await prisma.presence.upsert({
-      where: { sessionId },
+      where: { sessionId: sid },
       update: {
         page,
         path: path ?? null,
         scrollPct: scrollPct ?? null,
         photoIndex: photoIndex ?? null,
         ...(typingJson !== undefined ? { typing: typingJson } : {}),
-        source: source ?? "direct",
+        source: resolvedSource,
         returning: ret ?? false,
       },
       create: {
-        sessionId,
+        sessionId: sid,
         page,
         path: path ?? null,
         scrollPct: scrollPct ?? null,
         photoIndex: photoIndex ?? null,
         typing: typingJson ?? Prisma.JsonNull,
-        source: source ?? "direct",
+        source: resolvedSource,
         returning: ret ?? false,
       },
     });

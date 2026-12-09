@@ -129,8 +129,6 @@ function ProgressBar({ pct }: { pct: number }) {
   );
 }
 
-const LS_KEY = "cat_rastreio_codigo";
-
 export default function RastreioPage() {
   return (
     <Suspense fallback={null}>
@@ -153,19 +151,20 @@ function RastreioPageInner() {
   }, [result]);
 
   // Pedido/código veio por link (ex: e-mail de pedido enviado) → busca direto.
-  // Senão, carrega o último código buscado pelo cliente neste navegador.
+  // Senão, carrega o último código buscado pelo cliente neste navegador —
+  // guardado no servidor (ligado ao cookie httpOnly _sid), não em localStorage.
   useEffect(() => {
     const fromLink = searchParams.get("numero")?.trim().toUpperCase();
-    const saved = fromLink || localStorage.getItem(LS_KEY);
-    if (!saved) return;
-    setNumero(saved);
     startTransition(async () => {
+      const saved = fromLink || (await fetch("/api/attribution").then((r) => r.json()).then((d: { lastTrackingCode?: string | null }) => d.lastTrackingCode).catch(() => null));
+      if (!saved) return;
+      setNumero(saved);
       const res = await fetch(`/api/rastreio?numero=${encodeURIComponent(saved)}`);
       if (res.ok) {
         const data = await res.json();
         if (data.status !== "PENDING") {
           setResult(data);
-          localStorage.setItem(LS_KEY, saved);
+          fetch("/api/attribution", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: saved }) }).catch(() => {});
         }
       }
     });
@@ -189,7 +188,7 @@ function RastreioPageInner() {
           return;
         }
         setResult(data);
-        localStorage.setItem(LS_KEY, n);
+        fetch("/api/attribution", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: n }) }).catch(() => {});
       } else {
         const d = await res.json();
         setError(d.error || "Pedido não encontrado");
@@ -416,7 +415,7 @@ function RastreioPageInner() {
 
           {/* Search again */}
           <button
-            onClick={() => { setResult(null); setNumero(""); localStorage.removeItem(LS_KEY); setTimeout(() => inputRef.current?.focus(), 100); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+            onClick={() => { setResult(null); setNumero(""); fetch("/api/attribution", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: null }) }).catch(() => {}); setTimeout(() => inputRef.current?.focus(), 100); window.scrollTo({ top: 0, behavior: "smooth" }); }}
             className="w-full py-3 text-sm text-gray-500 hover:text-gray-800 transition-colors font-medium"
           >
             ← Rastrear outro pedido

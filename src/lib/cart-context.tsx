@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useReducer, useEffect } from "react";
+import React, { createContext, useContext, useReducer, useEffect, useRef } from "react";
 
 export interface CartItem {
   id: string;
@@ -98,31 +98,42 @@ const CartContext = createContext<{
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [state, rawDispatch] = useReducer(cartReducer, { items: [], isOpen: false, isHydrated: false });
+  const syncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Carrinho mora no servidor agora (ligado ao cookie httpOnly _sid), não em
+  // localStorage — hidrata buscando em /api/cart.
   useEffect(() => {
-    const stored = localStorage.getItem("cart");
-    if (stored) {
-      try {
-        rawDispatch({ type: "HYDRATE", payload: JSON.parse(stored) });
-        return;
-      } catch {}
-    }
-    rawDispatch({ type: "SET_HYDRATED" });
+    fetch("/api/cart")
+      .then((r) => r.json())
+      .then((d: { items?: CartItem[] }) => {
+        if (d.items && d.items.length > 0) {
+          rawDispatch({ type: "HYDRATE", payload: d.items });
+        } else {
+          rawDispatch({ type: "SET_HYDRATED" });
+        }
+      })
+      .catch(() => rawDispatch({ type: "SET_HYDRATED" }));
   }, []);
 
   useEffect(() => {
-    // Guard: don't overwrite localStorage before hydration restores items
+    // Guard: don't overwrite server cart before hydration restores items
     if (!state.isHydrated) return;
-    localStorage.setItem("cart", JSON.stringify(state.items));
+    if (syncTimer.current) clearTimeout(syncTimer.current);
+    syncTimer.current = setTimeout(() => {
+      fetch("/api/cart", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items: state.items }),
+      }).catch(() => {});
+    }, 300);
+    return () => { if (syncTimer.current) clearTimeout(syncTimer.current); };
   }, [state.items, state.isHydrated]);
 
+  // fbc/fbp/externalId/pixelSource não viajam mais daqui — o servidor lê
+  // tudo isso do cookie httpOnly _sid.
   const dispatch = (action: CartAction) => {
     if (action.type === "ADD_ITEM") {
       try {
-        const fbc = localStorage.getItem("_fbc") || undefined;
-        const fbp = localStorage.getItem("_fbp") || undefined;
-        const externalId = localStorage.getItem("_sid") || undefined;
-        const pixelSource = localStorage.getItem("_pxsrc") || undefined;
         fetch("/api/track", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -132,7 +143,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             productName: action.payload.name,
             value: action.payload.price * action.payload.quantity,
             quantity: action.payload.quantity,
-            fbc, fbp, externalId, pixelSource,
           }),
         }).catch(() => {});
       } catch {}

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sendMetaEvent, type PixelSource } from "@/lib/meta-capi";
+import { getAttribution } from "@/lib/attribution";
 
 export const dynamic = "force-dynamic";
 
@@ -9,16 +10,19 @@ export async function POST(req: NextRequest) {
     || null;
   const clientUserAgent = req.headers.get("user-agent") || null;
 
-  let body: { fbc?: string | null; fbp?: string | null; externalId?: string | null; pixelSource?: PixelSource | null; value?: number } = {};
+  let body: { value?: number } = {};
   try { body = await req.json(); } catch {}
+
+  const sid = req.cookies.get("_sid")?.value || null;
+  const attribution = sid ? await getAttribution(sid) : null;
 
   sendMetaEvent({
     eventName: "InitiateCheckout",
     eventId: `initiate-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    fbc: body.fbc || null,
-    fbp: body.fbp || null,
-    externalId: body.externalId || null,
-    pixelSource: body.pixelSource || null,
+    fbc: attribution?.fbc || null,
+    fbp: attribution?.fbp || null,
+    externalId: sid,
+    pixelSource: (attribution?.pxsrc as PixelSource | undefined) || null,
     value: body.value,
     currency: "BRL",
     clientIp,
