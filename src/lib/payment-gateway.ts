@@ -8,6 +8,8 @@ const ACTIVE_GATEWAY: "flevopay" | "paradise" = "paradise";
 
 export const activeGatewayName = ACTIVE_GATEWAY;
 
+export const activeGatewayLabel = ACTIVE_GATEWAY === "paradise" ? "Paradise" : "FlevoPay";
+
 export function gatewayConfigured(): boolean {
   return ACTIVE_GATEWAY === "paradise" ? paradiseConfigured() : flevopayConfigured();
 }

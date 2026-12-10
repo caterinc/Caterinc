@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { sanitizeString, sanitizeEmail, sanitizeInt, verifyOrigin } from "@/lib/sanitize";
 import { sendUtmifyEvent } from "@/lib/utmify";
 import { sendMetaEvent, type PixelSource } from "@/lib/meta-capi";
-import { gatewayConfigured, gatewayCreatePix } from "@/lib/payment-gateway";
+import { gatewayConfigured, gatewayCreatePix, activeGatewayLabel } from "@/lib/payment-gateway";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -150,7 +150,7 @@ export async function POST(req: NextRequest) {
         subtotal, shipping: shippingCost, total, shippingAddress,
         utmData: { ...(utmData || {}), ...(fbc ? { fbc } : {}), ...(fbp ? { fbp } : {}), ...(externalId ? { externalId } : {}), ...(pixelSource ? { pixelSource } : {}) },
         items: { create: orderItems },
-        statusHistory: { create: [{ status: "PENDING", note: "PIX gerado via FlevoPay" }] },
+        statusHistory: { create: [{ status: "PENDING", note: `PIX gerado via ${activeGatewayLabel}` }] },
       },
     });
     for (const item of orderItems) {
