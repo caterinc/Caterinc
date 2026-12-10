@@ -99,6 +99,9 @@ const CartContext = createContext<{
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [state, rawDispatch] = useReducer(cartReducer, { items: [], isOpen: false, isHydrated: false });
   const syncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const itemsRef = useRef(state.items);
+  const lastSyncedRef = useRef<string>("");
+  itemsRef.current = state.items;
 
   // Carrinho mora no servidor agora (ligado ao cookie httpOnly _sid), não em
   // localStorage — hidrata buscando em /api/cart.
@@ -108,6 +111,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       .then((d: { items?: CartItem[] }) => {
         if (d.items && d.items.length > 0) {
           rawDispatch({ type: "HYDRATE", payload: d.items });
+          lastSyncedRef.current = JSON.stringify(d.items);
         } else {
           rawDispatch({ type: "SET_HYDRATED" });
         }
@@ -115,11 +119,34 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       .catch(() => rawDispatch({ type: "SET_HYDRATED" }));
   }, []);
 
+  // Garante que o carrinho é salvo mesmo se a aba for fechada/atualizada ou o
+  // app for pra segundo plano antes do debounce de 300ms abaixo completar —
+  // sem isso, um item adicionado bem antes de sair perderia a sincronização.
+  useEffect(() => {
+    const flush = () => {
+      const json = JSON.stringify(itemsRef.current);
+      if (json === lastSyncedRef.current) return;
+      lastSyncedRef.current = json;
+      navigator.sendBeacon?.(
+        "/api/cart",
+        new Blob([JSON.stringify({ items: itemsRef.current })], { type: "application/json" })
+      );
+    };
+    const onVisibility = () => { if (document.visibilityState === "hidden") flush(); };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
+
   useEffect(() => {
     // Guard: don't overwrite server cart before hydration restores items
     if (!state.isHydrated) return;
     if (syncTimer.current) clearTimeout(syncTimer.current);
     syncTimer.current = setTimeout(() => {
+      lastSyncedRef.current = JSON.stringify(state.items);
       fetch("/api/cart", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
