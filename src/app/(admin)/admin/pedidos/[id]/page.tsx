@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { OrderActions } from "./OrderActions";
 import { eventIcon, formatEventLabel } from "@/lib/session-format";
 import { Compass } from "lucide-react";
+import { activeGatewayLabel } from "@/lib/payment-gateway";
 
 export default async function AdminOrderDetailPage({ params }: { params: { id: string } }) {
   const order = await prisma.order.findFirst({
@@ -151,7 +152,7 @@ export default async function AdminOrderDetailPage({ params }: { params: { id: s
               </div>
               {order.mpPaymentId && (
                 <div>
-                  <span className="text-gray-500 block mb-1">ID da transação (FlevoPay)</span>
+                  <span className="text-gray-500 block mb-1">ID da transação ({activeGatewayLabel})</span>
                   <code className="block text-xs bg-gray-50 border rounded px-2 py-1.5 break-all select-all">
                     {order.mpPaymentId}
                   </code>
