@@ -4,6 +4,7 @@ import { sendUtmifyEvent } from "@/lib/utmify";
 import { sendMetaEvent, type PixelSource } from "@/lib/meta-capi";
 import { notifyOrderStatusChange } from "@/lib/order-mail";
 import { activeGatewayName } from "@/lib/payment-gateway";
+import { waitUntil } from "@vercel/functions";
 
 export const dynamic = "force-dynamic";
 
@@ -21,22 +22,26 @@ async function firePostPaymentEvents(order: {
   const externalId = utms?.externalId || null;
   const pixelSource = (utms?.pixelSource as PixelSource | undefined) || null;
 
-  sendUtmifyEvent(
-    order.orderNumber, "paid",
-    { name: addr?.name || "Cliente", email: order.email, phone: addr?.phone },
-    order.items.map((i) => ({ id: i.productId || "item", name: i.name, quantity: i.quantity, priceInCents: Math.round(Number(i.price) * 100) })),
-    Math.round(Number(order.total) * 100),
-    order.createdAt, utms, order.paymentMethod || "pix"
-  ).catch((e) => console.error("[UTMify] webhook paid error:", e));
+  waitUntil(
+    sendUtmifyEvent(
+      order.orderNumber, "paid",
+      { name: addr?.name || "Cliente", email: order.email, phone: addr?.phone },
+      order.items.map((i) => ({ id: i.productId || "item", name: i.name, quantity: i.quantity, priceInCents: Math.round(Number(i.price) * 100) })),
+      Math.round(Number(order.total) * 100),
+      order.createdAt, utms, order.paymentMethod || "pix"
+    ).catch((e) => console.error("[UTMify] webhook paid error:", e))
+  );
 
-  sendMetaEvent({
-    eventName: "Purchase", eventId: `${order.orderNumber}-purchase`,
-    email: order.email, phone: addr?.phone || null,
-    firstName: nameParts[0] || null, lastName: nameParts.slice(1).join(" ") || null,
-    value: Number(order.total), currency: "BRL",
-    contents: order.items.map((i) => ({ id: i.productId || "item", quantity: i.quantity })),
-    orderId: order.orderNumber, fbc, fbp, externalId, pixelSource,
-  }).catch((e) => console.error("[Meta CAPI] webhook error:", e));
+  waitUntil(
+    sendMetaEvent({
+      eventName: "Purchase", eventId: `${order.orderNumber}-purchase`,
+      email: order.email, phone: addr?.phone || null,
+      firstName: nameParts[0] || null, lastName: nameParts.slice(1).join(" ") || null,
+      value: Number(order.total), currency: "BRL",
+      contents: order.items.map((i) => ({ id: i.productId || "item", quantity: i.quantity })),
+      orderId: order.orderNumber, fbc, fbp, externalId, pixelSource,
+    }).catch((e) => console.error("[Meta CAPI] webhook error:", e))
+  );
 }
 
 export async function POST(req: NextRequest) {

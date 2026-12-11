@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sendMetaEvent, type PixelSource } from "@/lib/meta-capi";
 import { getAttribution } from "@/lib/attribution";
+import { waitUntil } from "@vercel/functions";
 
 export const dynamic = "force-dynamic";
 
@@ -67,19 +68,21 @@ export async function POST(req: NextRequest) {
     ? [{ id: productId, quantity: quantity || 1 }]
     : undefined;
 
-  sendMetaEvent({
-    eventName: event,
-    eventId,
-    fbc: resolvedFbc,
-    fbp: resolvedFbp,
-    externalId: resolvedExternalId,
-    pixelSource: resolvedPixelSource,
-    value,
-    currency: "BRL",
-    contents,
-    clientIp,
-    clientUserAgent,
-  }).catch((e) => console.error(`[Meta CAPI] ${event} error:`, e));
+  waitUntil(
+    sendMetaEvent({
+      eventName: event,
+      eventId,
+      fbc: resolvedFbc,
+      fbp: resolvedFbp,
+      externalId: resolvedExternalId,
+      pixelSource: resolvedPixelSource,
+      value,
+      currency: "BRL",
+      contents,
+      clientIp,
+      clientUserAgent,
+    }).catch((e) => console.error(`[Meta CAPI] ${event} error:`, e))
+  );
 
   return NextResponse.json({ ok: true }, { headers });
 }

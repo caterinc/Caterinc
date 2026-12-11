@@ -6,6 +6,7 @@ import { sendUtmifyEvent } from "@/lib/utmify";
 import { sendMetaEvent, type PixelSource } from "@/lib/meta-capi";
 import { gatewayConfigured, gatewayCreatePix, activeGatewayLabel } from "@/lib/payment-gateway";
 import { getAttribution } from "@/lib/attribution";
+import { waitUntil } from "@vercel/functions";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -176,19 +177,23 @@ export async function POST(req: NextRequest) {
     return o;
   });
 
-  sendUtmifyEvent(
-    orderNumber, "waiting_payment", { name, email, phone },
-    orderItems.map((i) => ({ id: i.productId || "item", name: i.name.replace(/caterpillar\s*/gi, "").trim(), quantity: i.quantity, priceInCents: Math.round(Number(i.price) * 100) })),
-    Math.round(total * 100), new Date(), utmData || null, "pix"
-  ).catch((e) => console.error("[UTMify] pix event error:", e));
+  waitUntil(
+    sendUtmifyEvent(
+      orderNumber, "waiting_payment", { name, email, phone },
+      orderItems.map((i) => ({ id: i.productId || "item", name: i.name.replace(/caterpillar\s*/gi, "").trim(), quantity: i.quantity, priceInCents: Math.round(Number(i.price) * 100) })),
+      Math.round(total * 100), new Date(), utmData || null, "pix"
+    ).catch((e) => console.error("[UTMify] pix event error:", e))
+  );
 
-  sendMetaEvent({
-    eventName: "AddPaymentInfo", eventId: `${orderNumber}-pending`,
-    email, phone, firstName: nameParts[0] || null, lastName: nameParts.slice(1).join(" ") || null,
-    value: total, currency: "BRL",
-    contents: orderItems.map((i) => ({ id: i.productId || "item", quantity: i.quantity })),
-    orderId: orderNumber, fbc: fbc || null, fbp: fbp || null, externalId: externalId || null, pixelSource: pixelSource || null,
-  }).catch((e) => console.error("[Meta CAPI] pix pending error:", e));
+  waitUntil(
+    sendMetaEvent({
+      eventName: "AddPaymentInfo", eventId: `${orderNumber}-pending`,
+      email, phone, firstName: nameParts[0] || null, lastName: nameParts.slice(1).join(" ") || null,
+      value: total, currency: "BRL",
+      contents: orderItems.map((i) => ({ id: i.productId || "item", quantity: i.quantity })),
+      orderId: orderNumber, fbc: fbc || null, fbp: fbp || null, externalId: externalId || null, pixelSource: pixelSource || null,
+    }).catch((e) => console.error("[Meta CAPI] pix pending error:", e))
+  );
 
   return NextResponse.json({
     orderId: order.id, orderNumber, total,
