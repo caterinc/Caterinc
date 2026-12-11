@@ -40,11 +40,13 @@ export function ProductPageClient({
   const searchParams = useSearchParams();
   const isMirror = searchParams.get("__mirror") === "1";
 
-  // fbc/fbp/externalId/pixelSource não viajam mais daqui — o servidor lê
-  // tudo isso do cookie httpOnly _sid.
   useEffect(() => {
     if (isMirror) return;
     try {
+      const fbc = localStorage.getItem("_fbc") || undefined;
+      const fbp = localStorage.getItem("_fbp") || undefined;
+      const externalId = localStorage.getItem("_sid") || undefined;
+      const pixelSource = localStorage.getItem("_pxsrc") || undefined;
       fetch("/api/track", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -53,6 +55,7 @@ export function ProductPageClient({
           productId: product.id,
           productName: product.name,
           value: product.price,
+          fbc, fbp, externalId, pixelSource,
         }),
       }).catch(() => {});
     } catch {}

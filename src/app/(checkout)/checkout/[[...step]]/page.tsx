@@ -398,15 +398,27 @@ export default function CheckoutPage() {
     }
   }, [proofFile, pixResult]);
 
-  // Dispara InitiateCheckout via CAPI — fbc/fbp/utm (vindos da VSL) já foram
-  // capturados pelo PresenceTracker em /api/attribution; o servidor lê tudo
-  // do cookie httpOnly _sid.
+  // Captura fbclid/fbp da URL (vindos da VSL) e dispara InitiateCheckout via CAPI
   useEffect(() => {
-    fetch("/api/payments/initiate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({}),
-    }).catch(() => {});
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const fbclid = params.get("fbclid");
+      const fbpParam = params.get("fbp");
+      if (fbclid) localStorage.setItem("_fbc", `fb.1.${Date.now()}.${fbclid}`);
+      if (fbpParam) localStorage.setItem("_fbp", fbpParam);
+
+      const fbc = fbclid ? `fb.1.${Date.now()}.${fbclid}` : localStorage.getItem("_fbc");
+      const fbp = fbpParam || localStorage.getItem("_fbp");
+      const externalId = localStorage.getItem("_sid") || undefined;
+      const pixelSource = localStorage.getItem("_pxsrc") || undefined;
+
+      fetch("/api/payments/initiate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fbc, fbp, externalId, pixelSource }),
+      }).catch(() => {});
+
+    } catch {}
   }, []);
 
   // Restaura os dados do PIX do sessionStorage sempre que existir um pedido
@@ -505,8 +517,12 @@ export default function CheckoutPage() {
   const submit = useCallback(async (cardFormData?: unknown) => {
     setLoading(true);
     try {
-      // utmData/fbc/fbp/externalId/pixelSource não viajam mais daqui — o
-      // servidor lê tudo isso do cookie httpOnly _sid em /api/payments/create.
+      // Read UTMs captured by the layout script
+      const utmKeys = ['utm_source','utm_medium','utm_campaign','utm_content','utm_term','src','sck'];
+      const utmData: Record<string, string> = {};
+      try { utmKeys.forEach((k) => { const v = localStorage.getItem('_utm_' + k); if (v) utmData[k] = v; }); } catch {}
+      let fbc: string | null = null; let fbp: string | null = null; let externalId: string | null = null; let pixelSource: string | null = null;
+      try { fbc = localStorage.getItem("_fbc"); fbp = localStorage.getItem("_fbp"); externalId = localStorage.getItem("_sid"); pixelSource = localStorage.getItem("_pxsrc"); } catch {}
 
       // Brazil (default) keeps the exact format used everywhere downstream
       // (FlevoPay, admin WhatsApp links) unchanged; only a non-BR country
@@ -522,6 +538,8 @@ export default function CheckoutPage() {
         body: JSON.stringify({
           personal: personalToSend, address, paymentMethod: payMethod, cardFormData: cardFormData || null,
           consent: true, shippingMethodId: selectedShipping?.id || null,
+          utmData: Object.keys(utmData).length > 0 ? utmData : null,
+          fbc, fbp, externalId, pixelSource,
           cartItems: items.map((i) => ({
             productId: i.productId, variantId: i.variantId || null, name: i.name,
             price: i.price, quantity: i.quantity, size: i.size || null, color: i.color || null, image: i.image || null,

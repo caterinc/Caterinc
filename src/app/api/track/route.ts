@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sendMetaEvent, type PixelSource } from "@/lib/meta-capi";
-import { getAttribution } from "@/lib/attribution";
 
 export const dynamic = "force-dynamic";
 
@@ -48,17 +47,6 @@ export async function POST(req: NextRequest) {
   const { event, eventId: clientEventId, productId, value, quantity, fbc, fbp, externalId, pixelSource } = body;
   if (!event) return NextResponse.json({ ok: false }, { headers });
 
-  // Chamada da própria loja (mesma origem): o cookie httpOnly _sid dá acesso
-  // à atribuição real gravada no servidor. A VSL (forces-one.com) é
-  // cross-origin, sem acesso a esse cookie — continua mandando fbc/fbp no
-  // corpo, como antes, e isso é usado como fallback.
-  const sid = req.cookies.get("_sid")?.value || null;
-  const attribution = sid ? await getAttribution(sid) : null;
-  const resolvedFbc = attribution?.fbc || fbc || null;
-  const resolvedFbp = attribution?.fbp || fbp || null;
-  const resolvedExternalId = sid || externalId || null;
-  const resolvedPixelSource = (attribution?.pxsrc as PixelSource | undefined) || pixelSource || null;
-
   // Se o cliente já mandou um eventID (ex: pra casar com o fbq() do navegador
   // e a Meta deduplicar certinho), usa esse — senão gera um novo, como antes.
   const eventId = clientEventId || `${event}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -70,10 +58,10 @@ export async function POST(req: NextRequest) {
   sendMetaEvent({
     eventName: event,
     eventId,
-    fbc: resolvedFbc,
-    fbp: resolvedFbp,
-    externalId: resolvedExternalId,
-    pixelSource: resolvedPixelSource,
+    fbc: fbc || null,
+    fbp: fbp || null,
+    externalId: externalId || null,
+    pixelSource: pixelSource || null,
     value,
     currency: "BRL",
     contents,

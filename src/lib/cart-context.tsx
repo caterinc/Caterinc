@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useReducer, useEffect, useRef } from "react";
+import React, { createContext, useContext, useReducer, useEffect } from "react";
 
 export interface CartItem {
   id: string;
@@ -98,69 +98,31 @@ const CartContext = createContext<{
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [state, rawDispatch] = useReducer(cartReducer, { items: [], isOpen: false, isHydrated: false });
-  const syncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const itemsRef = useRef(state.items);
-  const lastSyncedRef = useRef<string>("");
-  itemsRef.current = state.items;
 
-  // Carrinho mora no servidor agora (ligado ao cookie httpOnly _sid), não em
-  // localStorage — hidrata buscando em /api/cart.
   useEffect(() => {
-    fetch("/api/cart")
-      .then((r) => r.json())
-      .then((d: { items?: CartItem[] }) => {
-        if (d.items && d.items.length > 0) {
-          rawDispatch({ type: "HYDRATE", payload: d.items });
-          lastSyncedRef.current = JSON.stringify(d.items);
-        } else {
-          rawDispatch({ type: "SET_HYDRATED" });
-        }
-      })
-      .catch(() => rawDispatch({ type: "SET_HYDRATED" }));
-  }, []);
-
-  // Garante que o carrinho é salvo mesmo se a aba for fechada/atualizada ou o
-  // app for pra segundo plano antes do debounce de 300ms abaixo completar —
-  // sem isso, um item adicionado bem antes de sair perderia a sincronização.
-  useEffect(() => {
-    const flush = () => {
-      const json = JSON.stringify(itemsRef.current);
-      if (json === lastSyncedRef.current) return;
-      lastSyncedRef.current = json;
-      navigator.sendBeacon?.(
-        "/api/cart",
-        new Blob([JSON.stringify({ items: itemsRef.current })], { type: "application/json" })
-      );
-    };
-    const onVisibility = () => { if (document.visibilityState === "hidden") flush(); };
-    window.addEventListener("pagehide", flush);
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      window.removeEventListener("pagehide", flush);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
+    const stored = localStorage.getItem("cart");
+    if (stored) {
+      try {
+        rawDispatch({ type: "HYDRATE", payload: JSON.parse(stored) });
+        return;
+      } catch {}
+    }
+    rawDispatch({ type: "SET_HYDRATED" });
   }, []);
 
   useEffect(() => {
-    // Guard: don't overwrite server cart before hydration restores items
+    // Guard: don't overwrite localStorage before hydration restores items
     if (!state.isHydrated) return;
-    if (syncTimer.current) clearTimeout(syncTimer.current);
-    syncTimer.current = setTimeout(() => {
-      lastSyncedRef.current = JSON.stringify(state.items);
-      fetch("/api/cart", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: state.items }),
-      }).catch(() => {});
-    }, 300);
-    return () => { if (syncTimer.current) clearTimeout(syncTimer.current); };
+    localStorage.setItem("cart", JSON.stringify(state.items));
   }, [state.items, state.isHydrated]);
 
-  // fbc/fbp/externalId/pixelSource não viajam mais daqui — o servidor lê
-  // tudo isso do cookie httpOnly _sid.
   const dispatch = (action: CartAction) => {
     if (action.type === "ADD_ITEM") {
       try {
+        const fbc = localStorage.getItem("_fbc") || undefined;
+        const fbp = localStorage.getItem("_fbp") || undefined;
+        const externalId = localStorage.getItem("_sid") || undefined;
+        const pixelSource = localStorage.getItem("_pxsrc") || undefined;
         fetch("/api/track", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -170,6 +132,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             productName: action.payload.name,
             value: action.payload.price * action.payload.quantity,
             quantity: action.payload.quantity,
+            fbc, fbp, externalId, pixelSource,
           }),
         }).catch(() => {});
       } catch {}

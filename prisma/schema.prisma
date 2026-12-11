@@ -388,28 +388,6 @@ model Presence {
   @@index([source])
 }
 
-// Atribuição (fbc/fbp/utm/origem), código de rastreio lembrado e carrinho —
-// tudo que antes ficava em localStorage/cookie no navegador do cliente, agora
-// só existe aqui, ligado ao cookie httpOnly "_sid" (que o JS da página nunca
-// consegue ler).
-model ClientAttribution {
-  sessionId        String   @id
-  fbc              String?
-  fbp              String?
-  pxsrc            String?
-  src              String?
-  utmSource        String?
-  utmMedium        String?
-  utmCampaign      String?
-  utmContent       String?
-  utmTerm          String?
-  sck              String?
-  lastTrackingCode String?
-  cartJson         String?  @db.Text
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
-}
-
 // Temporary manual entry for daily ad spend — UTMify only reads costs into
 // its own dashboard, it has no read API to pull them from automatically.
 model AdSpend {

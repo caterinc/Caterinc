@@ -4,8 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { sanitizeString, sanitizeEmail, sanitizeInt, verifyOrigin } from "@/lib/sanitize";
 import { sendUtmifyEvent } from "@/lib/utmify";
 import { sendMetaEvent, type PixelSource } from "@/lib/meta-capi";
-import { gatewayConfigured, gatewayCreatePix, activeGatewayLabel } from "@/lib/payment-gateway";
-import { getAttribution } from "@/lib/attribution";
+import { flevopayConfigured, flevopayCreatePix } from "@/lib/flevopay";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -36,28 +35,13 @@ export async function POST(req: NextRequest) {
   let body: {
     personal?: PersonalInput; address?: AddressInput; paymentMethod?: string;
     cartItems?: CartItemInput[]; consent?: boolean; shippingMethodId?: string | null;
+    utmData?: Record<string, string> | null;
+    fbc?: string | null; fbp?: string | null; externalId?: string | null; pixelSource?: PixelSource | null;
   };
   try { body = await req.json(); }
   catch { return NextResponse.json({ error: "Payload invalido" }, { status: 400 }); }
 
-  const { personal, address, cartItems, consent, shippingMethodId } = body;
-
-  // utmData/fbc/fbp/externalId/pixelSource não vêm mais do cliente — ficam
-  // gravados no servidor, ligados ao cookie httpOnly _sid.
-  const sid = req.cookies.get("_sid")?.value || null;
-  const attribution = sid ? await getAttribution(sid) : null;
-  const utmData: Record<string, string> = {};
-  if (attribution?.utmSource) utmData.utm_source = attribution.utmSource;
-  if (attribution?.utmMedium) utmData.utm_medium = attribution.utmMedium;
-  if (attribution?.utmCampaign) utmData.utm_campaign = attribution.utmCampaign;
-  if (attribution?.utmContent) utmData.utm_content = attribution.utmContent;
-  if (attribution?.utmTerm) utmData.utm_term = attribution.utmTerm;
-  if (attribution?.src) utmData.src = attribution.src;
-  if (attribution?.sck) utmData.sck = attribution.sck;
-  const fbc = attribution?.fbc || null;
-  const fbp = attribution?.fbp || null;
-  const externalId = sid;
-  const pixelSource = (attribution?.pxsrc as PixelSource | null) || null;
+  const { personal, address, cartItems, consent, shippingMethodId, utmData, fbc, fbp, externalId, pixelSource } = body;
 
   if (!consent) return NextResponse.json({ error: "Consentimento LGPD obrigatorio" }, { status: 400 });
   if (!personal || !address || !cartItems || cartItems.length === 0)
@@ -70,7 +54,7 @@ export async function POST(req: NextRequest) {
   if (!name || !email || !phone) return NextResponse.json({ error: "Dados pessoais invalidos" }, { status: 400 });
   if (cpf.length !== 11) return NextResponse.json({ error: "CPF inválido. Confira se você digitou todos os 11 números corretamente." }, { status: 400 });
 
-  if (!gatewayConfigured())
+  if (!flevopayConfigured())
     return NextResponse.json({ error: "Pagamento nao configurado." }, { status: 503 });
 
   const productIds = [...new Set(cartItems.map((i) => i.productId))];
@@ -133,9 +117,9 @@ export async function POST(req: NextRequest) {
   const orderNumber  = `CAT-${Date.now()}-${Math.random().toString(36).slice(2,6).toUpperCase()}`;
   const trackingCode = generateTrackingCode();
 
-  let pixData: Awaited<ReturnType<typeof gatewayCreatePix>>;
+  let pixData: Awaited<ReturnType<typeof flevopayCreatePix>>;
   try {
-    pixData = await gatewayCreatePix({
+    pixData = await flevopayCreatePix({
       amount: total, orderNumber, name, email, cpf, phone,
       // Nome genérico de propósito — o gateway não precisa saber qual produto
       // foi vendido, só o admin (que já tem o detalhe real de cada pedido).
@@ -144,7 +128,7 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Erro desconhecido";
-    console.error("[Gateway] PIX create error:", msg);
+    console.error("[FlevoPay] PIX create error:", msg);
     return NextResponse.json({ error: "Não foi possível gerar o PIX. Tente novamente em instantes." }, { status: 502 });
   }
 
@@ -166,7 +150,7 @@ export async function POST(req: NextRequest) {
         subtotal, shipping: shippingCost, total, shippingAddress,
         utmData: { ...(utmData || {}), ...(fbc ? { fbc } : {}), ...(fbp ? { fbp } : {}), ...(externalId ? { externalId } : {}), ...(pixelSource ? { pixelSource } : {}) },
         items: { create: orderItems },
-        statusHistory: { create: [{ status: "PENDING", note: `PIX gerado via ${activeGatewayLabel}` }] },
+        statusHistory: { create: [{ status: "PENDING", note: "PIX gerado via FlevoPay" }] },
       },
     });
     for (const item of orderItems) {

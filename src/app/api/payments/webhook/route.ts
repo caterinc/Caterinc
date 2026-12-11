@@ -3,7 +3,6 @@ import { prisma } from "@/lib/prisma";
 import { sendUtmifyEvent } from "@/lib/utmify";
 import { sendMetaEvent, type PixelSource } from "@/lib/meta-capi";
 import { notifyOrderStatusChange } from "@/lib/order-mail";
-import { activeGatewayName } from "@/lib/payment-gateway";
 
 export const dynamic = "force-dynamic";
 
@@ -50,15 +49,15 @@ export async function POST(req: NextRequest) {
 
   const log = async (paymentId: string, action: string, result: string) => {
     try {
-      await prisma.webhookLog.create({ data: { source: activeGatewayName, paymentId, action, mpStatus: action, result } });
+      await prisma.webhookLog.create({ data: { source: "flevopay", paymentId, action, mpStatus: action, result } });
     } catch { /* não bloqueia */ }
   };
 
-  // Formato compartilhado por FlevoPay e Paradise: { transaction_id, external_id: orderNumber, status: "approved"|"pending"|"failed"|..., ... }
+  // FlevoPay webhook: { transaction_id, external_id: orderNumber, status: "approved"|"pending"|"failed"|..., ... }
   const flevopayId     = String(body.transaction_id ?? "");
   const flevopayStatus = ((body.status as string) || "").toUpperCase();
 
-  console.log(`[Webhook/${activeGatewayName}] id:`, flevopayId, "| status:", flevopayStatus);
+  console.log("[Webhook/FlevoPay] id:", flevopayId, "| status:", flevopayStatus);
   await log(flevopayId, flevopayStatus, "received");
 
   if (flevopayStatus !== "APPROVED") {
@@ -92,22 +91,22 @@ export async function POST(req: NextRequest) {
       data: { paymentStatus: "PAID", status: "CONFIRMED", confirmedAt: new Date() },
     });
     await prisma.orderStatusHistory.create({
-      data: { orderId: order.id, status: "CONFIRMED", note: `PIX aprovado via webhook ${activeGatewayName} (${flevopayId})` },
+      data: { orderId: order.id, status: "CONFIRMED", note: `PIX aprovado via webhook FlevoPay (${flevopayId})` },
     });
 
     await log(flevopayId, flevopayStatus, `confirmado: ${order.orderNumber} R$${order.total}`);
     notifyOrderStatusChange(order, order.status, "CONFIRMED").catch((e) => console.error("[order-mail] webhook:", e));
     await firePostPaymentEvents(order);
-    console.log(`[Webhook/${activeGatewayName}] confirmado:`, order.orderNumber);
+    console.log("[Webhook/FlevoPay] confirmado:", order.orderNumber);
     return NextResponse.json({ received: true, confirmed: order.orderNumber });
 
   } catch (err) {
     await log(flevopayId, flevopayStatus, `exceção: ${String(err)}`).catch(() => {});
-    console.error(`[Webhook/${activeGatewayName}] Erro:`, err);
+    console.error("[Webhook/FlevoPay] Erro:", err);
     return NextResponse.json({ received: true });
   }
 }
 
 export async function GET() {
-  return NextResponse.json({ status: "ok", webhook: activeGatewayName });
+  return NextResponse.json({ status: "ok", webhook: "flevopay" });
 }

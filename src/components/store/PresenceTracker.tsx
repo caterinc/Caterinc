@@ -12,46 +12,62 @@ function getPage(pathname: string): string {
   return "other";
 }
 
+function getSessionId(): string {
+  try {
+    let id = localStorage.getItem("_sid");
+    if (!id) {
+      id = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      localStorage.setItem("_sid", id);
+    }
+    return id;
+  } catch {
+    return Math.random().toString(36).slice(2);
+  }
+}
+
+function getSource(searchParams: URLSearchParams): string {
+  try {
+    // If this visit has the ad flag, save it to localStorage
+    if (searchParams.get("_s") === "1") {
+      localStorage.setItem("_src", "meta");
+    }
+    return localStorage.getItem("_src") || "direct";
+  } catch {
+    return "direct";
+  }
+}
+
+function isReturningVisitor(): boolean {
+  try {
+    const been = localStorage.getItem("_vb");
+    if (!been) {
+      localStorage.setItem("_vb", "1");
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function PresenceTracker() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const sourceRef = useRef<string>("direct");
   const returningRef = useRef<boolean>(false);
   const scrollPctRef = useRef<number | null>(null);
   const photoIndexRef = useRef<number | null>(null);
   const typingRef = useRef<Record<string, string> | null>(null);
-  const capturedRef = useRef(false);
 
-  // Captura atribuição (fbclid/utm/origem) uma vez por carregamento — tudo
-  // grava direto no servidor, ligado ao cookie httpOnly _sid. Nada disso
-  // fica em localStorage/cookie legível por JS.
   useEffect(() => {
-    if (capturedRef.current) return;
-    capturedRef.current = true;
-    const sp = new URLSearchParams(window.location.search);
-    fetch("/api/attribution", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        fbclid: sp.get("fbclid") || undefined,
-        fbp: sp.get("fbp") || undefined,
-        utm_source: sp.get("utm_source") || undefined,
-        utm_medium: sp.get("utm_medium") || undefined,
-        utm_campaign: sp.get("utm_campaign") || undefined,
-        utm_content: sp.get("utm_content") || undefined,
-        utm_term: sp.get("utm_term") || undefined,
-        sck: sp.get("sck") || undefined,
-        px: sp.get("px") || undefined,
-        src: sp.get("_s") === "1" ? "meta" : (sp.get("src") || undefined),
-      }),
-    })
-      .then((r) => r.json())
-      .then((d: { returning?: boolean }) => { returningRef.current = !!d.returning; })
-      .catch(() => {});
-  }, []);
+    sourceRef.current = getSource(new URLSearchParams(searchParams.toString()));
+    returningRef.current = isReturningVisitor();
+  }, [searchParams]);
 
   useEffect(() => {
     if (searchParams.get("__mirror") === "1") return;
 
+    const sessionId = getSessionId();
     const page = getPage(pathname);
     scrollPctRef.current = null;
     photoIndexRef.current = null;
@@ -62,11 +78,13 @@ export function PresenceTracker() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          sessionId,
           page,
           path: pathname,
           scrollPct: scrollPctRef.current,
           photoIndex: photoIndexRef.current,
           typing: typingRef.current ?? undefined,
+          source: sourceRef.current,
           returning: returningRef.current,
         }),
       }).catch(() => {});

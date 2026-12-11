@@ -4,7 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { sendUtmifyEvent } from "@/lib/utmify";
 import { sendMetaEvent, type PixelSource } from "@/lib/meta-capi";
-import { gatewayGetTransaction, activeGatewayName } from "@/lib/payment-gateway";
+import { flevopayGetTransaction } from "@/lib/flevopay";
 import { notifyOrderStatusChange } from "@/lib/order-mail";
 
 export const dynamic = "force-dynamic";
@@ -89,7 +89,7 @@ export async function GET(req: NextRequest) {
 
   for (const order of pendingOrders) {
     try {
-      const status = await gatewayGetTransaction(order.mpPaymentId!);
+      const status = await flevopayGetTransaction(order.mpPaymentId!);
       if (status !== "APPROVED") continue;
 
       await prisma.order.update({
@@ -97,7 +97,7 @@ export async function GET(req: NextRequest) {
         data: { paymentStatus: "PAID", status: "CONFIRMED", confirmedAt: new Date() },
       });
       await prisma.orderStatusHistory.create({
-        data: { orderId: order.id, status: "CONFIRMED", note: `PIX aprovado — detectado via cron (${activeGatewayName})` },
+        data: { orderId: order.id, status: "CONFIRMED", note: "PIX aprovado — detectado via cron (FlevoPay)" },
       });
 
       notifyOrderStatusChange(order, order.status, "CONFIRMED").catch((e) => console.error("[order-mail] cron:", e));
@@ -128,7 +128,7 @@ export async function GET(req: NextRequest) {
       }).catch((e) => console.error("[Cron/Meta]", e));
 
       confirmed++;
-      console.log(`[Cron/${activeGatewayName}] ${order.orderNumber} → PAID (R$${order.total})`);
+      console.log(`[Cron/FlevoPay] ${order.orderNumber} → PAID (R$${order.total})`);
     } catch (e) {
       console.error(`[Cron] erro ao checar ${order.orderNumber}:`, e);
     }
