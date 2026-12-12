@@ -53,7 +53,12 @@ export function verifyOrigin(req: Request, allowedOrigin?: string): boolean {
 
   const origin  = req.headers.get("origin");
   const referer = req.headers.get("referer");
-  if (origin)  return isAllowed(origin);
+  // "null" (the literal string) is what some sandboxed/in-app-browser contexts
+  // send instead of a real Origin — not a spoofed value, just "can't tell".
+  // Treating it as a real mismatch 403's legit checkouts from exactly the
+  // in-app browsers (Instagram/Facebook) that most of this store's traffic
+  // comes from, so it's handled the same as "no Origin header at all".
+  if (origin && origin !== "null") return isAllowed(origin);
   if (referer) return isAllowed(referer);
   return true;
 }
