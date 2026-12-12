@@ -101,6 +101,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const syncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const itemsRef = useRef(state.items);
   const lastSyncedRef = useRef<string>("");
+  const isHydratedRef = useRef(false);
   itemsRef.current = state.items;
 
   // Carrinho mora no servidor agora (ligado ao cookie httpOnly _sid), não em
@@ -115,8 +116,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         } else {
           rawDispatch({ type: "SET_HYDRATED" });
         }
+        isHydratedRef.current = true;
       })
-      .catch(() => rawDispatch({ type: "SET_HYDRATED" }));
+      .catch(() => { rawDispatch({ type: "SET_HYDRATED" }); isHydratedRef.current = true; });
   }, []);
 
   // Garante que o carrinho é salvo mesmo se a aba for fechada/atualizada ou o
@@ -124,6 +126,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   // sem isso, um item adicionado bem antes de sair perderia a sincronização.
   useEffect(() => {
     const flush = () => {
+      // Sem essa guarda, fechar/trocar de app bem no instante em que a página
+      // carrega (antes do GET /api/cart acima responder) manda `items: []`
+      // pro servidor e APAGA o carrinho real que já estava salvo de uma
+      // visita anterior com o mesmo _sid — é o tipo de coisa que acontece
+      // o tempo todo em navegador embutido de app (Instagram/Facebook).
+      if (!isHydratedRef.current) return;
       const json = JSON.stringify(itemsRef.current);
       if (json === lastSyncedRef.current) return;
       lastSyncedRef.current = json;
