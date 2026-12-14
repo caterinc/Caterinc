@@ -329,22 +329,63 @@ export default function CheckoutPage() {
   // esse sinal antes de decidir se redireciona — sem isso, ela rodaria com
   // os dados ainda vazios do primeiro render e mandaria embora antes da
   // restauração completar.
+  //
+  // Antes isso ficava em sessionStorage — mas alguns navegadores embutidos
+  // de app (Instagram/Facebook) não garantem que sessionStorage sobrevive
+  // de uma etapa pra outra (a aba pode ser recriada do zero ao voltar do
+  // segundo plano). Resultado: a guarda via "endereço vazio" e manda o
+  // cliente de volta pro início do checkout, mesmo ele já tendo preenchido
+  // tudo. Agora fica gravado no servidor ligado ao _sid, igual o carrinho.
   const [formRestored, setFormRestored] = useState(false);
+  const formRef = useRef({ personal, address, payMethod });
+  const formHydratedRef = useRef(false);
+  const lastSyncedFormRef = useRef("");
+  formRef.current = { personal, address, payMethod };
+
   useEffect(() => {
-    try {
-      const saved = sessionStorage.getItem("_checkout_form");
-      if (saved) {
-        const parsed = JSON.parse(saved) as { personal?: typeof personal; address?: typeof address; payMethod?: PayMethod };
-        if (parsed.personal) setPersonal(parsed.personal);
-        if (parsed.address) setAddress(parsed.address);
-        if (parsed.payMethod) setPayMethod(parsed.payMethod);
-      }
-    } catch {}
-    setFormRestored(true);
+    fetch("/api/checkout-form")
+      .then((r) => r.json())
+      .then((d: { data?: { personal?: typeof personal; address?: typeof address; payMethod?: PayMethod } | null }) => {
+        if (d.data?.personal) setPersonal(d.data.personal);
+        if (d.data?.address) setAddress(d.data.address);
+        if (d.data?.payMethod) setPayMethod(d.data.payMethod);
+        lastSyncedFormRef.current = JSON.stringify(d.data || null);
+      })
+      .catch(() => {})
+      .finally(() => { setFormRestored(true); formHydratedRef.current = true; });
   }, []);
+
+  // Mesma guarda e mesmo motivo do carrinho (cart-context.tsx): sem esperar
+  // a hidratação acima terminar, fechar/trocar de app bem no instante em
+  // que a página carrega mandaria os dados ainda vazios e apagaria o que
+  // já estava salvo de uma etapa anterior.
+  useEffect(() => {
+    const flush = () => {
+      if (!formHydratedRef.current) return;
+      const json = JSON.stringify(formRef.current);
+      if (json === lastSyncedFormRef.current) return;
+      lastSyncedFormRef.current = json;
+      navigator.sendBeacon?.("/api/checkout-form", new Blob([json], { type: "application/json" }));
+    };
+    const onVisibility = () => { if (document.visibilityState === "hidden") flush(); };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
+
   useEffect(() => {
     if (!formRestored) return;
-    try { sessionStorage.setItem("_checkout_form", JSON.stringify({ personal, address, payMethod })); } catch {}
+    const t = setTimeout(() => {
+      const json = JSON.stringify({ personal, address, payMethod });
+      lastSyncedFormRef.current = json;
+      fetch("/api/checkout-form", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: json,
+      }).catch(() => {});
+    }, 300);
+    return () => clearTimeout(t);
   }, [formRestored, personal, address, payMethod]);
 
   // Broadcast what the customer is typing (name/email/phone/address only —

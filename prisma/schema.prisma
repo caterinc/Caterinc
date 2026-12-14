@@ -406,6 +406,7 @@ model ClientAttribution {
   sck              String?
   lastTrackingCode String?
   cartJson         String?  @db.Text
+  checkoutFormJson String?  @db.Text
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 }

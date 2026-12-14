@@ -98,3 +98,23 @@ export async function setCart<T>(sid: string, items: T[]): Promise<void> {
     update: { cartJson },
   });
 }
+
+// Formulário do checkout (dados pessoais, endereço, forma de pagamento):
+// mesmo raciocínio do carrinho — antes ficava só em sessionStorage, que
+// alguns navegadores embutidos de app (Instagram/Facebook) não garantem
+// que sobrevive entre uma etapa e outra do checkout. Gravado ligado ao
+// _sid pelo mesmo motivo que o carrinho foi pra cá.
+export async function getCheckoutForm<T>(sid: string): Promise<T | null> {
+  const row = await prisma.clientAttribution.findUnique({ where: { sessionId: sid } });
+  if (!row?.checkoutFormJson) return null;
+  try { return JSON.parse(row.checkoutFormJson) as T; } catch { return null; }
+}
+
+export async function setCheckoutForm<T>(sid: string, data: T): Promise<void> {
+  const checkoutFormJson = JSON.stringify(data);
+  await prisma.clientAttribution.upsert({
+    where: { sessionId: sid },
+    create: { sessionId: sid, checkoutFormJson },
+    update: { checkoutFormJson },
+  });
+}
