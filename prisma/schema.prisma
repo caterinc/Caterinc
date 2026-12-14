@@ -144,6 +144,7 @@ model ProductVariant {
 model Order {
   id              String        @id @default(cuid())
   orderNumber     String        @unique
+  store           String        @default("caterinc") // coluna já existia em producao (405 pedidos), nao usada no codigo — mantida pra nao perder dado
   userId          String?
   email           String
   status          OrderStatus   @default(PENDING)
@@ -419,4 +420,14 @@ model AdSpend {
   amount    Float
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+// Tabela de demonstração que o próprio Neon cria em todo projeto novo — não é
+// usada pelo app, mapeada aqui só pra "db push" não tentar apagá-la.
+model PlayingWithNeon {
+  id    Int     @id @default(autoincrement())
+  name  String
+  value Float?
+
+  @@map("playing_with_neon")
 }
