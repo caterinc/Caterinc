@@ -75,10 +75,14 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    // Flag setada pelo admin pra expulsar essa sessão. Consumida aqui (volta pra
-    // null) pra só disparar uma vez — ele pode navegar normal depois.
-    if (presence.kickedAt) {
-      await prisma.presence.update({ where: { sessionId: sid }, data: { kickedAt: null } });
+    // Flag setada pelo admin pra expulsar essa sessão. Fica "armada" por uma
+    // janela (em vez de ser consumida no primeiro ping) porque uma aba já
+    // aberta antes do deploy roda JS antigo que ignora esse campo — só some
+    // quando o navegador de fato buscar o código novo (próxima navegação/
+    // reload dele). Expira sozinha depois da janela, pra não bloquear uma
+    // volta dele bem mais tarde.
+    const KICK_WINDOW_MS = 15 * 60 * 1000;
+    if (presence.kickedAt && Date.now() - presence.kickedAt.getTime() < KICK_WINDOW_MS) {
       return NextResponse.json({ ok: true, kicked: true }, { headers });
     }
 
