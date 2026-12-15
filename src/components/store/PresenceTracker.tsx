@@ -69,7 +69,14 @@ export function PresenceTracker() {
           typing: typingRef.current ?? undefined,
           returning: returningRef.current,
         }),
-      }).catch(() => {});
+      })
+        .then((r) => r.json())
+        .then((d: { kicked?: boolean }) => {
+          // Admin pediu pra expulsar essa sessão. Não dá pra fechar a aba de
+          // verdade (bloqueado pelo navegador) — o mais perto é sair do site.
+          if (d?.kicked) window.location.href = "about:blank";
+        })
+        .catch(() => {});
     };
 
     // Baseline heartbeat — near real time

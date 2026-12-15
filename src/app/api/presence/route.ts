@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
 
     const typingJson = typing as Prisma.InputJsonValue | undefined;
 
-    await prisma.presence.upsert({
+    const presence = await prisma.presence.upsert({
       where: { sessionId: sid },
       update: {
         page,
@@ -74,6 +74,13 @@ export async function POST(req: NextRequest) {
         returning: ret ?? false,
       },
     });
+
+    // Flag setada pelo admin pra expulsar essa sessão. Consumida aqui (volta pra
+    // null) pra só disparar uma vez — ele pode navegar normal depois.
+    if (presence.kickedAt) {
+      await prisma.presence.update({ where: { sessionId: sid }, data: { kickedAt: null } });
+      return NextResponse.json({ ok: true, kicked: true }, { headers });
+    }
 
     return NextResponse.json({ ok: true }, { headers });
   } catch {

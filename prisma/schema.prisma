@@ -384,6 +384,7 @@ model Presence {
   returning  Boolean  @default(false)
   updatedAt  DateTime @updatedAt
   createdAt  DateTime @default(now())
+  kickedAt   DateTime? // setado pelo admin pra expulsar essa sessão; consumido (voltando a null) no próximo heartbeat
 
   @@index([updatedAt])
   @@index([source])
