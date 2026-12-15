@@ -971,14 +971,15 @@ export default function CheckoutPage() {
           {/* ── Step 1: Dados ──────────────────────────────────────────────── */}
           {stage === "dados" && (
             <div className="bg-white rounded-xl border p-4">
-              <div className="flex items-center justify-between mb-1">
+              <div className="flex items-center justify-between gap-2 mb-1 flex-wrap">
                 <SectionHeader num={1} title="Identificação" outline={sectionNumberOutline} />
                 <Link
                   href="/carrinho"
-                  className="flex items-center gap-1.5 text-sm font-bold px-3 py-1.5 rounded-lg border-2 border-gray-200 text-gray-700 hover:bg-gray-50 hover:border-gray-300 transition-colors"
+                  className="flex items-center gap-1.5 text-sm font-bold px-3 py-1.5 rounded-lg border-2 border-gray-200 text-gray-700 hover:bg-gray-50 hover:border-gray-300 transition-colors shrink-0 whitespace-nowrap"
                 >
                   <ArrowLeft className="w-4 h-4" />
-                  Voltar ao carrinho
+                  <span className="hidden sm:inline">Voltar ao carrinho</span>
+                  <span className="sm:hidden">Voltar</span>
                 </Link>
               </div>
               <p className="text-xs text-gray-500 mb-4 -mt-2 leading-relaxed">
