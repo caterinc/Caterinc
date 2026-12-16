@@ -176,6 +176,7 @@ model Order {
   items         OrderItem[]
   statusHistory OrderStatusHistory[]
   coupon        Coupon?
+  supportThread SupportThread?
 }
 
 // Cupom de recuperacao de carrinho: gerado 1x por pedido PENDING (nunca por
@@ -439,6 +440,38 @@ model AdSpend {
   amount    Float
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+// ─── Suporte ─────────────────────────────────────────────────────────────────
+// Chat simples por pedido: cliente manda pelo link do e-mail (sem login, só
+// orderNumber+email), admin responde pelo dashboard em /admin/suporte. Um
+// thread por pedido (orderId único) — se o pedido não existir mais a thread
+// continua visível pelo orderNumber salvo em texto.
+model SupportThread {
+  id          String    @id @default(cuid())
+  orderId     String?   @unique
+  orderNumber String?
+  email       String
+  name        String?
+  status      String    @default("OPEN") // OPEN | CLOSED
+  lastMessageAt DateTime @default(now())
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  order    Order?           @relation(fields: [orderId], references: [id])
+  messages SupportMessage[]
+}
+
+model SupportMessage {
+  id            String   @id @default(cuid())
+  threadId      String
+  sender        String   // CUSTOMER | ADMIN
+  body          String   @db.Text
+  attachmentUrl String?
+  readByAdmin   Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  thread SupportThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
 }
 
 // Tabela de demonstração que o próprio Neon cria em todo projeto novo — não é

@@ -116,10 +116,17 @@ export async function POST(req: NextRequest) {
   // Cupom de recuperação de carrinho (e-mail de 1h): validado de novo aqui,
   // nunca confia no percentual que o cliente mandou. Soma por cima do
   // desconto PIX normal, mesma base (produtos, não frete).
+  // Cupom é pessoal: só vale pra quem recebeu o e-mail (mesmo endereço do
+  // pedido pendente que gerou o cupom), senão alguém poderia repassar o
+  // código pra outra pessoa usar.
   let coupon: { id: string; code: string; percentOff: number } | null = null;
   if (couponCode) {
-    const found = await prisma.coupon.findUnique({ where: { code: couponCode.trim().toUpperCase() } });
-    if (found && !found.usedAt && (!found.expiresAt || found.expiresAt >= new Date())) {
+    const found = await prisma.coupon.findUnique({
+      where: { code: couponCode.trim().toUpperCase() },
+      include: { order: { select: { email: true } } },
+    });
+    const sameEmail = found?.order?.email?.toLowerCase() === email.toLowerCase();
+    if (found && !found.usedAt && (!found.expiresAt || found.expiresAt >= new Date()) && sameEmail) {
       coupon = { id: found.id, code: found.code, percentOff: found.percentOff };
     }
   }

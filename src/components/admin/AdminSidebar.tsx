@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   LayoutDashboard, Package, FolderOpen, ShoppingBag, Users,
   BarChart3, FileDown, Palette, Star, Plug, Truck, X, Radio,
-  ExternalLink, MousePointer2, MessageCircleQuestion, Target,
+  ExternalLink, MousePointer2, MessageCircleQuestion, Target, MessagesSquare,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useState } from "react";
@@ -15,6 +15,7 @@ const navItems = [
   { label: "Live View", href: "/admin/live", icon: Radio },
   { label: "Sessões", href: "/admin/sessoes", icon: MousePointer2 },
   { label: "Pedidos", href: "/admin/pedidos", icon: ShoppingBag },
+  { label: "Suporte", href: "/admin/suporte", icon: MessagesSquare },
   { label: "Produtos", href: "/admin/produtos", icon: Package },
   { label: "Coleções", href: "/admin/colecoes", icon: FolderOpen },
   { label: "Clientes", href: "/admin/clientes", icon: Users },

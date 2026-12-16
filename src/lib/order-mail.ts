@@ -24,7 +24,10 @@ async function getFaviconUrl(): Promise<string | null> {
   return cachedFaviconUrl;
 }
 
-function wrapHtml(storeName: string, faviconUrl: string | null, title: string, bodyHtml: string, cta?: { label: string; href: string }) {
+type Cta = { label: string; href: string };
+
+function wrapHtml(storeName: string, faviconUrl: string | null, title: string, bodyHtml: string, cta?: Cta | Cta[]) {
+  const ctas = cta ? (Array.isArray(cta) ? cta : [cta]) : [];
   return `<!doctype html><html><body style="margin:0;padding:0;background:#f5f5f5;font-family:Arial,Helvetica,sans-serif;">
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f5f5f5;padding:24px 0;">
     <tr><td align="center">
@@ -38,7 +41,7 @@ function wrapHtml(storeName: string, faviconUrl: string | null, title: string, b
         <tr><td style="padding:28px;">
           <h1 style="font-size:20px;margin:0 0 12px;color:#111111;">${title}</h1>
           <div style="font-size:14px;line-height:1.6;color:#444444;">${bodyHtml}</div>
-          ${cta ? `<div style="margin-top:24px;"><a href="${cta.href}" style="display:inline-block;background:#FFCD11;color:#111111;font-weight:900;font-size:14px;padding:12px 24px;border-radius:10px;text-decoration:none;">${cta.label}</a></div>` : ""}
+          ${ctas.length ? `<div style="margin-top:24px;">${ctas.map((c, i) => `<a href="${c.href}" style="display:inline-block;background:${i === 0 ? "#FFCD11" : "#f0f0f0"};color:#111111;font-weight:900;font-size:14px;padding:12px 24px;border-radius:10px;text-decoration:none;${i > 0 ? "margin-left:10px;" : ""}">${c.label}</a>`).join("")}</div>` : ""}
         </td></tr>
         <tr><td style="padding:16px 28px;background:#fafafa;font-size:11px;color:#999999;">
           Este é um e-mail automático sobre o seu pedido na ${storeName}.
@@ -107,12 +110,17 @@ async function sendShipped(order: OrderForMail) {
 async function sendPendingReminder(order: OrderForMail) {
   const faviconUrl = await getFaviconUrl();
   const name = firstNameOf(order);
+  const supportUrl = `${SITE_URL}/suporte?pedido=${encodeURIComponent(order.orderNumber)}&email=${encodeURIComponent(order.email)}`;
   const subject = `Seu pagamento ainda não caiu — ${STORE_NAME}`;
-  const text = `Oi, ${name}! Vimos que você gerou o PIX do pedido ${order.orderNumber} mas o pagamento ainda não foi confirmado. Se ainda não pagou, finalize antes que o produto saia do estoque: ${SITE_URL}`;
+  const text = `Oi, ${name}! Vimos que você gerou o PIX do pedido ${order.orderNumber} mas o pagamento ainda não foi confirmado. Se ainda não pagou, finalize antes que o produto saia do estoque: ${SITE_URL} — Se já pagou e o comprovante não caiu, fale com o suporte e envie o comprovante: ${supportUrl}`;
   const html = wrapHtml(STORE_NAME, faviconUrl, `Seu pagamento ainda não caiu`, `
     <p>Notamos que o PIX do seu pedido <b>${order.orderNumber}</b> ainda não foi confirmado.</p>
-    <p>Se você já pagou, pode ignorar este e-mail — pode levar alguns minutos pra compensar. Se ainda não pagou, finalize logo: as peças têm estoque limitado.</p>
-  `, { label: "Voltar pra loja", href: SITE_URL });
+    <p>Se ainda não pagou, finalize logo: as peças têm estoque limitado.</p>
+    <p>Se você já pagou e o comprovante não caiu, fale com o nosso suporte e envie o comprovante por lá.</p>
+  `, [
+    { label: "Voltar pra loja", href: SITE_URL },
+    { label: "Suporte", href: supportUrl },
+  ]);
   return sendMail({ to: order.email, subject, text, html });
 }
 
@@ -152,7 +160,7 @@ async function logResult(orderNumber: string, action: string, result: { ok: bool
  */
 function generateCouponCode(): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // sem O/0/I/1 pra não confundir
-  let code = "VOLTA";
+  let code = "CUPOM10";
   for (let i = 0; i < 5; i++) code += chars[Math.floor(Math.random() * chars.length)];
   return code;
 }

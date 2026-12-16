@@ -1,30 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
+import { saveUploadedFile, VALID_UPLOAD_EXTS, MAX_UPLOAD_SIZE } from "@/lib/upload";
 
 export const dynamic = "force-dynamic";
 
-const USE_BLOB = Boolean(process.env.BLOB_READ_WRITE_TOKEN);
-const VALID_EXTS = ["jpg", "jpeg", "png", "webp", "pdf"];
-const MAX_SIZE = 10 * 1024 * 1024;
-
-async function saveLocal(file: File, ext: string): Promise<string> {
-  const { writeFile, mkdir } = await import("fs/promises");
-  const { join } = await import("path");
-  const uploadDir = join(process.cwd(), "public", "uploads");
-  await mkdir(uploadDir, { recursive: true });
-  const filename = `${randomUUID()}.${ext}`;
-  const bytes = await file.arrayBuffer();
-  await writeFile(join(uploadDir, filename), Buffer.from(bytes));
-  return `/uploads/${filename}`;
-}
-
-async function saveBlob(file: File, ext: string): Promise<string> {
-  const { put } = await import("@vercel/blob");
-  const filename = `comprovantes/${randomUUID()}.${ext}`;
-  const blob = await put(filename, file, { access: "public" });
-  return blob.url;
-}
+const VALID_EXTS = VALID_UPLOAD_EXTS;
+const MAX_SIZE = MAX_UPLOAD_SIZE;
 
 export async function POST(req: NextRequest) {
   const formData = await req.formData();
@@ -52,7 +33,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Esse pedido já está confirmado como pago." }, { status: 409 });
   }
 
-  const url = USE_BLOB ? await saveBlob(file, ext) : await saveLocal(file, ext);
+  const url = await saveUploadedFile(file, "comprovantes");
 
   await prisma.order.update({
     where: { id: order.id },

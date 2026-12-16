@@ -301,13 +301,17 @@ export default function CheckoutPage() {
   const [couponCode, setCouponCode] = useState<string | null>(null);
   const [couponPercentOff, setCouponPercentOff] = useState(0);
   const [couponStatus, setCouponStatus] = useState<"idle" | "checking" | "invalid">("idle");
+  // Cupom é pessoal (só vale pro e-mail que recebeu): ref evita closure velha
+  // dentro do applyCoupon, que é memoizado uma vez só (deps []).
+  const personalEmailRef = useRef("");
 
   const applyCoupon = useCallback(async (raw: string) => {
     const code = raw.trim().toUpperCase();
     if (!code) return;
     setCouponStatus("checking");
     try {
-      const r = await fetch(`/api/coupons/validate?code=${encodeURIComponent(code)}`);
+      const emailQs = personalEmailRef.current ? `&email=${encodeURIComponent(personalEmailRef.current)}` : "";
+      const r = await fetch(`/api/coupons/validate?code=${encodeURIComponent(code)}${emailQs}`);
       const d = (await r.json()) as { valid: boolean; percentOff?: number };
       if (d.valid && d.percentOff) {
         setCouponCode(code);
@@ -356,6 +360,20 @@ export default function CheckoutPage() {
 
   const [personal, setPersonal] = useState({ name: "", email: "", cpf: "", phone: "", phoneCountry: "55" });
   const [address, setAddress] = useState({ zipCode: "", street: "", number: "", complement: "", district: "", city: "", state: "" });
+
+  useEffect(() => {
+    personalEmailRef.current = personal.email;
+  }, [personal.email]);
+
+  // Se o cupom foi aplicado antes do e-mail ser digitado (ex: veio da URL),
+  // revalida assim que o e-mail aparece pra pegar um eventual descasamento
+  // cedo, em vez de só na hora de finalizar o pedido.
+  const couponRevalidatedRef = useRef(false);
+  useEffect(() => {
+    if (!couponCode || !personal.email || couponRevalidatedRef.current) return;
+    couponRevalidatedRef.current = true;
+    applyCoupon(couponCode);
+  }, [couponCode, personal.email, applyCoupon]);
 
   // Restaura identificação/entrega/forma de pagamento se a página recarregar
   // do zero (ex: navegador em segundo plano) — sem isso, um reload em
