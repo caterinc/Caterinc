@@ -4,11 +4,15 @@
 import { flevopayConfigured, flevopayCreatePix, flevopayGetTransaction } from "./flevopay";
 import { paradiseConfigured, paradiseCreatePix, paradiseGetTransaction } from "./paradise";
 
-const ACTIVE_GATEWAY: "flevopay" | "paradise" = "paradise";
+const ACTIVE_GATEWAY: "flevopay" | "paradise" = "flevopay";
 
 export const activeGatewayName = ACTIVE_GATEWAY;
 
-export const activeGatewayLabel = ACTIVE_GATEWAY === "paradise" ? "Paradise" : "FlevoPay";
+function gatewayLabel(): string {
+  return ACTIVE_GATEWAY === "paradise" ? "Paradise" : "FlevoPay";
+}
+
+export const activeGatewayLabel = gatewayLabel();
 
 export function gatewayConfigured(): boolean {
   return ACTIVE_GATEWAY === "paradise" ? paradiseConfigured() : flevopayConfigured();

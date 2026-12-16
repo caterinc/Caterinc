@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import QRCode from "qrcode";
-import { flevopayConfigured, flevopayCreatePix } from "@/lib/flevopay";
+import { gatewayConfigured, gatewayCreatePix, activeGatewayLabel } from "@/lib/payment-gateway";
 
 export const dynamic = "force-dynamic";
 
@@ -13,14 +13,14 @@ export async function POST(_req: NextRequest) {
     return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
   }
 
-  if (!flevopayConfigured()) {
-    return NextResponse.json({ error: "FLEVOPAY_SECRET_KEY não configurado" }, { status: 503 });
+  if (!gatewayConfigured()) {
+    return NextResponse.json({ error: `Gateway ativo (${activeGatewayLabel}) não configurado` }, { status: 503 });
   }
 
   const orderNumber = `TESTE-${Date.now()}`;
 
   try {
-    const v = await flevopayCreatePix({
+    const v = await gatewayCreatePix({
       amount: 5.50,
       orderNumber,
       name: "Admin Teste",
@@ -55,7 +55,7 @@ export async function POST(_req: NextRequest) {
         },
         items: {
           create: [{
-            name: "Teste Adquirente PIX",
+            name: `Teste Adquirente PIX (${activeGatewayLabel})`,
             image: "",
             size: "-",
             color: "-",
@@ -88,7 +88,7 @@ export async function POST(_req: NextRequest) {
       orderId: created?.id || null,
       orderNumber,
       amount: 5.50,
-      gateway: "FlevoPay",
+      gateway: activeGatewayLabel,
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Erro desconhecido";
