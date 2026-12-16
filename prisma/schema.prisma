@@ -166,6 +166,8 @@ model Order {
   paymentProofAt  DateTime? // quando o comprovante foi enviado
   utmData         Json?     // UTM parameters captured at checkout
   notes           String?
+  pendingReminderSentAt  DateTime? // e-mail de lembrete (20min em PENDING) — evita reenvio a cada tick do cron
+  pendingRecoverySentAt  DateTime? // e-mail de recuperacao com cupom (1h em PENDING) — idem
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
@@ -173,6 +175,22 @@ model Order {
   address       Address?             @relation(fields: [addressId], references: [id])
   items         OrderItem[]
   statusHistory OrderStatusHistory[]
+  coupon        Coupon?
+}
+
+// Cupom de recuperacao de carrinho: gerado 1x por pedido PENDING (nunca por
+// pedido pago) ao disparar o e-mail de 1h, uso unico, atrelado a esse pedido
+// especifico — nao e um codigo generico que poderia vazar/ser compartilhado.
+model Coupon {
+  id          String    @id @default(cuid())
+  code        String    @unique
+  percentOff  Int
+  orderId     String?   @unique
+  order       Order?    @relation(fields: [orderId], references: [id])
+  usedAt      DateTime?
+  redeemedOrderNumber String? // numero do pedido NOVO em que o cupom foi de fato usado (so informativo)
+  expiresAt   DateTime?
+  createdAt   DateTime  @default(now())
 }
 
 model OrderItem {

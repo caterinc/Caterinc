@@ -37,11 +37,12 @@ export async function POST(req: NextRequest) {
   let body: {
     personal?: PersonalInput; address?: AddressInput; paymentMethod?: string;
     cartItems?: CartItemInput[]; consent?: boolean; shippingMethodId?: string | null;
+    couponCode?: string | null;
   };
   try { body = await req.json(); }
   catch { return NextResponse.json({ error: "Payload invalido" }, { status: 400 }); }
 
-  const { personal, address, cartItems, consent, shippingMethodId } = body;
+  const { personal, address, cartItems, consent, shippingMethodId, couponCode } = body;
 
   // utmData/fbc/fbp/externalId/pixelSource não vêm mais do cliente — ficam
   // gravados no servidor, ligados ao cookie httpOnly _sid.
@@ -111,7 +112,19 @@ export async function POST(req: NextRequest) {
   // products only, not on shipping (matches what the product page shows).
   const pixDiscountSetting = await prisma.siteSetting.findUnique({ where: { key: "pixDiscountPct" } });
   const pixDiscountPct = pixDiscountSetting ? parseFloat(pixDiscountSetting.value) : 5;
-  const discountedSubtotal = Math.round(subtotal * (1 - pixDiscountPct / 100) * 100) / 100;
+
+  // Cupom de recuperação de carrinho (e-mail de 1h): validado de novo aqui,
+  // nunca confia no percentual que o cliente mandou. Soma por cima do
+  // desconto PIX normal, mesma base (produtos, não frete).
+  let coupon: { id: string; code: string; percentOff: number } | null = null;
+  if (couponCode) {
+    const found = await prisma.coupon.findUnique({ where: { code: couponCode.trim().toUpperCase() } });
+    if (found && !found.usedAt && (!found.expiresAt || found.expiresAt >= new Date())) {
+      coupon = { id: found.id, code: found.code, percentOff: found.percentOff };
+    }
+  }
+  const totalDiscountPct = pixDiscountPct + (coupon?.percentOff || 0);
+  const discountedSubtotal = Math.round(subtotal * (1 - totalDiscountPct / 100) * 100) / 100;
   const total = Math.round((discountedSubtotal + shippingCost) * 100) / 100;
 
   const shippingAddress = {
@@ -173,6 +186,9 @@ export async function POST(req: NextRequest) {
     for (const item of orderItems) {
       if (item.variantId)
         await tx.productVariant.update({ where: { id: item.variantId }, data: { stock: { decrement: item.quantity } } });
+    }
+    if (coupon) {
+      await tx.coupon.update({ where: { id: coupon.id }, data: { usedAt: new Date(), redeemedOrderNumber: orderNumber } });
     }
     return o;
   });

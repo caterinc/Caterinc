@@ -297,6 +297,42 @@ export default function CheckoutPage() {
   const [freeShippingThreshold, setFreeShippingThreshold] = useState<number | null>(null);
   const [sectionNumberOutline, setSectionNumberOutline] = useState(false);
 
+  const [couponInput, setCouponInput] = useState("");
+  const [couponCode, setCouponCode] = useState<string | null>(null);
+  const [couponPercentOff, setCouponPercentOff] = useState(0);
+  const [couponStatus, setCouponStatus] = useState<"idle" | "checking" | "invalid">("idle");
+
+  const applyCoupon = useCallback(async (raw: string) => {
+    const code = raw.trim().toUpperCase();
+    if (!code) return;
+    setCouponStatus("checking");
+    try {
+      const r = await fetch(`/api/coupons/validate?code=${encodeURIComponent(code)}`);
+      const d = (await r.json()) as { valid: boolean; percentOff?: number };
+      if (d.valid && d.percentOff) {
+        setCouponCode(code);
+        setCouponPercentOff(d.percentOff);
+        setCouponStatus("idle");
+      } else {
+        setCouponCode(null);
+        setCouponPercentOff(0);
+        setCouponStatus("invalid");
+      }
+    } catch {
+      setCouponStatus("invalid");
+    }
+  }, []);
+
+  // Cupom de recuperação (e-mail de pedido pendente) chega por link: aplica
+  // sozinho uma vez, sem o cliente precisar digitar nada.
+  const couponFromUrlRef = useRef(false);
+  useEffect(() => {
+    if (couponFromUrlRef.current) return;
+    couponFromUrlRef.current = true;
+    const code = new URLSearchParams(window.location.search).get("cupom");
+    if (code) { setCouponInput(code); applyCoupon(code); }
+  }, [applyCoupon]);
+
   useEffect(() => {
     fetch("/api/settings")
       .then((r) => r.json())
@@ -337,22 +373,29 @@ export default function CheckoutPage() {
   // cliente de volta pro início do checkout, mesmo ele já tendo preenchido
   // tudo. Agora fica gravado no servidor ligado ao _sid, igual o carrinho.
   const [formRestored, setFormRestored] = useState(false);
-  const formRef = useRef({ personal, address, payMethod });
+  const formRef = useRef({ personal, address, payMethod, couponCode });
   const formHydratedRef = useRef(false);
   const lastSyncedFormRef = useRef("");
-  formRef.current = { personal, address, payMethod };
+  formRef.current = { personal, address, payMethod, couponCode };
 
   useEffect(() => {
     fetch("/api/checkout-form")
       .then((r) => r.json())
-      .then((d: { data?: { personal?: typeof personal; address?: typeof address; payMethod?: PayMethod } | null }) => {
+      .then((d: { data?: { personal?: typeof personal; address?: typeof address; payMethod?: PayMethod; couponCode?: string | null } | null }) => {
         if (d.data?.personal) setPersonal(d.data.personal);
         if (d.data?.address) setAddress(d.data.address);
         if (d.data?.payMethod) setPayMethod(d.data.payMethod);
+        // Cupom da URL (link do e-mail) tem prioridade sobre o salvo — não
+        // sobrescreve se já veio um pela URL neste carregamento.
+        if (d.data?.couponCode && !couponFromUrlRef.current) {
+          setCouponInput(d.data.couponCode);
+          applyCoupon(d.data.couponCode);
+        }
         lastSyncedFormRef.current = JSON.stringify(d.data || null);
       })
       .catch(() => {})
       .finally(() => { setFormRestored(true); formHydratedRef.current = true; });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Mesma guarda e mesmo motivo do carrinho (cart-context.tsx): sem esperar
@@ -379,14 +422,14 @@ export default function CheckoutPage() {
   useEffect(() => {
     if (!formRestored) return;
     const t = setTimeout(() => {
-      const json = JSON.stringify({ personal, address, payMethod });
+      const json = JSON.stringify({ personal, address, payMethod, couponCode });
       lastSyncedFormRef.current = json;
       fetch("/api/checkout-form", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: json,
       }).catch(() => {});
     }, 300);
     return () => clearTimeout(t);
-  }, [formRestored, personal, address, payMethod]);
+  }, [formRestored, personal, address, payMethod, couponCode]);
 
   // Broadcast what the customer is typing (name/email/phone/address only —
   // never CPF or payment data) so the admin's live session view can show it.
@@ -492,8 +535,9 @@ export default function CheckoutPage() {
   const freeShippingReached = freeShippingThreshold !== null && total >= freeShippingThreshold;
   const missingForFreeShipping = freeShippingThreshold !== null ? Math.max(0, freeShippingThreshold - total) : 0;
   // Mirrors the server's calculation in /api/payments/create: discount is on
-  // the products only, not on shipping.
-  const discountedTotal = payMethod === "pix" ? total * (1 - pixDiscountPct / 100) : total;
+  // the products only, not on shipping. Cupom soma por cima do desconto PIX.
+  const totalDiscountPct = (payMethod === "pix" ? pixDiscountPct : 0) + (couponCode ? couponPercentOff : 0);
+  const discountedTotal = total * (1 - totalDiscountPct / 100);
   const orderTotal = discountedTotal + shippingCost;
 
   // Load shipping — only once the CEP is valid, so delivery methods/days
@@ -562,7 +606,7 @@ export default function CheckoutPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           personal: personalToSend, address, paymentMethod: payMethod, cardFormData: cardFormData || null,
-          consent: true, shippingMethodId: selectedShipping?.id || null,
+          consent: true, shippingMethodId: selectedShipping?.id || null, couponCode: couponCode || null,
           cartItems: items.map((i) => ({
             productId: i.productId, variantId: i.variantId || null, name: i.name,
             price: i.price, quantity: i.quantity, size: i.size || null, color: i.color || null, image: i.image || null,
@@ -1154,6 +1198,43 @@ export default function CheckoutPage() {
                 </p>
               </div>
 
+              {/* Cupom de desconto */}
+              <div className="border-t pt-3">
+                {couponCode ? (
+                  <div className="flex items-center justify-between rounded-lg px-3 py-2" style={{ backgroundColor: "#f0fdf4", border: "1.5px solid #16c789" }}>
+                    <span className="text-sm font-bold" style={{ color: "#14532d" }}>
+                      Cupom {couponCode} aplicado — {couponPercentOff}% OFF
+                    </span>
+                    <button
+                      onClick={() => { setCouponCode(null); setCouponPercentOff(0); setCouponInput(""); setCouponStatus("idle"); }}
+                      className="text-xs font-semibold text-gray-500 hover:text-gray-700"
+                    >
+                      Remover
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={couponInput}
+                      onChange={(e) => { setCouponInput(e.target.value.toUpperCase()); setCouponStatus("idle"); }}
+                      placeholder="Cupom de desconto"
+                      className="flex-1 min-w-0 px-3 py-2 text-sm rounded-lg border-2 border-gray-200 focus:outline-none focus:border-gray-400"
+                    />
+                    <button
+                      onClick={() => applyCoupon(couponInput)}
+                      disabled={!couponInput.trim() || couponStatus === "checking"}
+                      className="px-4 py-2 text-sm font-bold rounded-lg border-2 border-gray-200 text-gray-700 hover:bg-gray-50 disabled:opacity-50 transition-colors shrink-0"
+                    >
+                      {couponStatus === "checking" ? "..." : "Aplicar"}
+                    </button>
+                  </div>
+                )}
+                {couponStatus === "invalid" && (
+                  <p className="text-xs font-semibold mt-1.5" style={{ color: "#dc2626" }}>Cupom inválido ou expirado.</p>
+                )}
+              </div>
+
               {/* Order summary inline */}
               <div className="border-t pt-3 space-y-1.5 text-sm">
                 <div className="flex justify-between text-gray-600"><span>Produto</span><span>{formatPrice(total)}</span></div>
@@ -1161,6 +1242,11 @@ export default function CheckoutPage() {
                   <div className="flex justify-between text-gray-600">
                     <span>Frete ({selectedShipping.name})</span>
                     <span>{shippingCost === 0 ? <span style={{ color: STEP_COLOR }}>Grátis</span> : formatPrice(shippingCost)}</span>
+                  </div>
+                )}
+                {couponCode && (
+                  <div className="flex justify-between font-semibold" style={{ color: "#16c789" }}>
+                    <span>Cupom ({couponPercentOff}% OFF)</span><span>-{formatPrice(total - discountedTotal)}</span>
                   </div>
                 )}
                 <div className="flex justify-between font-black text-base">

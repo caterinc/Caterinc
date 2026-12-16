@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { sendUtmifyEvent } from "@/lib/utmify";
 import { sendMetaEvent, type PixelSource } from "@/lib/meta-capi";
 import { gatewayGetTransaction, activeGatewayName } from "@/lib/payment-gateway";
-import { notifyOrderStatusChange } from "@/lib/order-mail";
+import { notifyOrderStatusChange, sendPendingReminderMail, sendPendingRecoveryMail } from "@/lib/order-mail";
 import { waitUntil } from "@vercel/functions";
 
 export const dynamic = "force-dynamic";
@@ -62,6 +62,55 @@ async function advanceOrderStages() {
   }
 
   return { toProcessing, toShipped };
+}
+
+const MINUTE_MS = 60 * 1000;
+
+// Lembrete sem cupom aos 20min parado em PENDING, recuperação com cupom de
+// 10% 40min depois (1h no total). Cada um dispara uma vez só (campo
+// *SentAt). Mesma janela de 3 dias do resto do cron pra não reagir a pedido
+// antigo/travado por outro motivo.
+async function sendPendingCartEmails(since: Date) {
+  let reminders = 0;
+  let recoveries = 0;
+
+  const reminderCutoff = new Date(Date.now() - 20 * MINUTE_MS);
+  const toRemind = await prisma.order.findMany({
+    where: {
+      status: "PENDING", paymentStatus: "PENDING", paymentMethod: "pix",
+      createdAt: { gte: since, lte: reminderCutoff },
+      pendingReminderSentAt: null,
+    },
+  });
+  for (const order of toRemind) {
+    try {
+      await prisma.order.update({ where: { id: order.id }, data: { pendingReminderSentAt: new Date() } });
+      await sendPendingReminderMail(order);
+      reminders++;
+    } catch (e) {
+      console.error(`[Cron/pending-cart] erro no lembrete ${order.orderNumber}:`, e);
+    }
+  }
+
+  const recoveryCutoff = new Date(Date.now() - 60 * MINUTE_MS);
+  const toRecover = await prisma.order.findMany({
+    where: {
+      status: "PENDING", paymentStatus: "PENDING", paymentMethod: "pix",
+      createdAt: { gte: since, lte: recoveryCutoff },
+      pendingRecoverySentAt: null,
+    },
+  });
+  for (const order of toRecover) {
+    try {
+      await prisma.order.update({ where: { id: order.id }, data: { pendingRecoverySentAt: new Date() } });
+      await sendPendingRecoveryMail(order, 10);
+      recoveries++;
+    } catch (e) {
+      console.error(`[Cron/pending-cart] erro na recuperação ${order.orderNumber}:`, e);
+    }
+  }
+
+  return { reminders, recoveries };
 }
 
 export async function GET(req: NextRequest) {
@@ -140,6 +189,7 @@ export async function GET(req: NextRequest) {
   }
 
   const { toProcessing, toShipped } = await advanceOrderStages();
+  const { reminders, recoveries } = await sendPendingCartEmails(since);
 
-  return NextResponse.json({ checked: pendingOrders.length, confirmed, toProcessing, toShipped });
+  return NextResponse.json({ checked: pendingOrders.length, confirmed, toProcessing, toShipped, reminders, recoveries });
 }

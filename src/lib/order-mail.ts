@@ -104,6 +104,35 @@ async function sendShipped(order: OrderForMail) {
   return sendMail({ to: order.email, subject, text, html });
 }
 
+async function sendPendingReminder(order: OrderForMail) {
+  const faviconUrl = await getFaviconUrl();
+  const name = firstNameOf(order);
+  const subject = `Seu pagamento ainda não caiu — ${STORE_NAME}`;
+  const text = `Oi, ${name}! Vimos que você gerou o PIX do pedido ${order.orderNumber} mas o pagamento ainda não foi confirmado. Se ainda não pagou, finalize antes que o produto saia do estoque: ${SITE_URL}`;
+  const html = wrapHtml(STORE_NAME, faviconUrl, `Seu pagamento ainda não caiu`, `
+    <p>Notamos que o PIX do seu pedido <b>${order.orderNumber}</b> ainda não foi confirmado.</p>
+    <p>Se você já pagou, pode ignorar este e-mail — pode levar alguns minutos pra compensar. Se ainda não pagou, finalize logo: as peças têm estoque limitado.</p>
+  `, { label: "Voltar pra loja", href: SITE_URL });
+  return sendMail({ to: order.email, subject, text, html });
+}
+
+async function sendPendingRecovery(order: OrderForMail, couponCode: string, percentOff: number) {
+  const faviconUrl = await getFaviconUrl();
+  const name = firstNameOf(order);
+  const href = `${SITE_URL}/?cupom=${encodeURIComponent(couponCode)}`;
+  const subject = `${percentOff}% de desconto pra fechar seu pedido — ${STORE_NAME}`;
+  const text = `Oi, ${name}! Seu pedido ${order.orderNumber} ainda está pendente. Preparamos um cupom de ${percentOff}% OFF pra você finalizar: ${couponCode}. Use em: ${href}`;
+  const html = wrapHtml(STORE_NAME, faviconUrl, `Preparamos ${percentOff}% OFF pra você, ${name}`, `
+    <p>Vimos que seu pedido <b>${order.orderNumber}</b> ainda não foi pago. Pra ajudar a fechar, separamos um cupom exclusivo:</p>
+    <p style="margin:18px 0;padding:14px;background:#fafafa;border-radius:10px;text-align:center;">
+      <span style="display:block;font-size:11px;color:#999;text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;">Cupom de ${percentOff}% OFF</span>
+      <span style="font-size:20px;font-weight:900;letter-spacing:2px;color:#111;">${couponCode}</span>
+    </p>
+    <p>Válido por tempo limitado, uso único.</p>
+  `, { label: "Usar meu cupom", href });
+  return sendMail({ to: order.email, subject, text, html });
+}
+
 async function logResult(orderNumber: string, action: string, result: { ok: boolean; error?: string }) {
   try {
     await prisma.webhookLog.create({
@@ -121,6 +150,46 @@ async function logResult(orderNumber: string, action: string, result: { ok: bool
  * Chamar sempre que o status do pedido mudar. Decide por si só se há e-mail
  * para aquela transição e nunca lança erro (mesma garantia do sendMail).
  */
+function generateCouponCode(): string {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // sem O/0/I/1 pra não confundir
+  let code = "VOLTA";
+  for (let i = 0; i < 5; i++) code += chars[Math.floor(Math.random() * chars.length)];
+  return code;
+}
+
+/**
+ * Chamar pelo cron pra pedidos PENDING de 20min: lembrete simples, sem cupom.
+ */
+export async function sendPendingReminderMail(order: OrderForMail & { id: string }): Promise<void> {
+  try {
+    const r = await sendPendingReminder(order);
+    await logResult(order.orderNumber, "PENDING_REMINDER", r);
+  } catch (err) {
+    console.error(`[order-mail] erro no lembrete de ${order.orderNumber}:`, err);
+  }
+}
+
+/**
+ * Chamar pelo cron pra pedidos PENDING de 1h: gera um cupom de uso único
+ * atrelado a esse pedido e manda o e-mail de recuperação com ele.
+ */
+export async function sendPendingRecoveryMail(order: OrderForMail & { id: string }, percentOff = 10): Promise<void> {
+  try {
+    const coupon = await prisma.coupon.create({
+      data: {
+        code: generateCouponCode(),
+        percentOff,
+        orderId: order.id,
+        expiresAt: new Date(Date.now() + 48 * 60 * 60 * 1000),
+      },
+    });
+    const r = await sendPendingRecovery(order, coupon.code, percentOff);
+    await logResult(order.orderNumber, "PENDING_RECOVERY", r);
+  } catch (err) {
+    console.error(`[order-mail] erro na recuperação de ${order.orderNumber}:`, err);
+  }
+}
+
 export async function notifyOrderStatusChange(
   order: OrderForMail,
   previousStatus: OrderStatus,
