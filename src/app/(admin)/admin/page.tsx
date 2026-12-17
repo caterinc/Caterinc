@@ -6,6 +6,7 @@ import TestPixButton from "./TestPixButton";
 import DashboardFilter from "./DashboardFilter";
 import AdSpendInput from "./AdSpendInput";
 import { FunnelCard } from "@/components/admin/FunnelCard";
+import { activeGatewayLabel } from "@/lib/payment-gateway";
 import { Suspense } from "react";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -326,6 +327,13 @@ export default async function AdminDashboard({
               <span className="text-sm">⚡</span>
             </div>
             <h2 className="text-sm font-bold text-white">Testar adquirente</h2>
+          </div>
+          <div
+            className="px-3 py-2 rounded-xl mb-3 flex items-center justify-between"
+            style={{ background: "rgba(108,82,255,0.1)", border: "1px solid rgba(108,82,255,0.3)" }}
+          >
+            <span className="text-xs font-bold text-white">Adquirente ativa agora</span>
+            <span className="text-xs font-black" style={{ color: "#a78bfa" }}>{activeGatewayLabel}</span>
           </div>
           <p className="text-xs mb-3" style={{ color: "#7b7fa3" }}>
             Gere um PIX de teste de R$5,50 para verificar o beneficiário ativo.
