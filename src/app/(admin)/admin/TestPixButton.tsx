@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { Loader2, X, Copy, Check, Zap, ChevronDown, ChevronUp, CheckCircle } from "lucide-react";
+import { Loader2, X, Copy, Check, Zap, ChevronDown, ChevronUp, CheckCircle, ShieldCheck } from "lucide-react";
 import { copyToClipboard } from "@/lib/utils";
 
 interface PixResult {
@@ -11,6 +11,7 @@ interface PixResult {
   orderId: string | null;
   orderNumber: string;
   amount: number;
+  gateway: string;
 }
 
 export default function TestPixButton() {
@@ -142,6 +143,24 @@ export default function TestPixButton() {
                 <>
                   {/* Amount */}
                   <p className="text-3xl font-black text-white text-center">R$&nbsp;5,50</p>
+
+                  {/* Adquirente ativa — mesma info que o cliente vê no checkout
+                      como "Beneficiário do pagamento", só que explícita aqui
+                      pra saber de cara qual gateway está processando agora. */}
+                  <div
+                    className="px-3 py-2.5 rounded-xl flex items-start gap-2"
+                    style={{ background: "rgba(108,82,255,0.1)", border: "1px solid rgba(108,82,255,0.3)" }}
+                  >
+                    <ShieldCheck className="w-4 h-4 flex-shrink-0 mt-0.5" style={{ color: "#a78bfa" }} />
+                    <div>
+                      <p className="text-[11px] font-black text-white">
+                        Adquirente ativa agora: <span style={{ color: "#a78bfa" }}>{result.gateway}</span>
+                      </p>
+                      <p className="text-[10px] mt-0.5" style={{ color: "#7b7fa3" }}>
+                        Beneficiário: {result.merchantName}
+                      </p>
+                    </div>
+                  </div>
 
                   {/* Auto-polling status */}
                   <div className="flex items-center justify-center gap-2 py-1">
