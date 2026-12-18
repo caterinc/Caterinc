@@ -6,7 +6,7 @@ import TestPixButton from "./TestPixButton";
 import DashboardFilter from "./DashboardFilter";
 import AdSpendInput from "./AdSpendInput";
 import { FunnelCard } from "@/components/admin/FunnelCard";
-import { activeGatewayLabel } from "@/lib/payment-gateway";
+import { activeGatewayLabel, getCachedMerchantName } from "@/lib/payment-gateway";
 import { Suspense } from "react";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -150,6 +150,8 @@ export default async function AdminDashboard({
       where: { paymentStatus: "PAID", createdAt: { gte: brazilDayStart(0) } },
     }),
   ]);
+
+  const cachedMerchantName = await getCachedMerchantName();
 
   const paidTotal = paidOrders.reduce((s, o) => s + Number(o.total), 0);
   const pendingTotal = Number(pendingAgg._sum.total || 0);
@@ -329,11 +331,16 @@ export default async function AdminDashboard({
             <h2 className="text-sm font-bold text-white">Testar adquirente</h2>
           </div>
           <div
-            className="px-3 py-2 rounded-xl mb-3 flex items-center justify-between"
+            className="px-3 py-2.5 rounded-xl mb-3"
             style={{ background: "rgba(108,82,255,0.1)", border: "1px solid rgba(108,82,255,0.3)" }}
           >
-            <span className="text-xs font-bold text-white">Adquirente ativa agora</span>
-            <span className="text-xs font-black" style={{ color: "#a78bfa" }}>{activeGatewayLabel}</span>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-white">Adquirente ativa</span>
+              <span className="text-xs font-black" style={{ color: "#a78bfa" }}>{activeGatewayLabel}</span>
+            </div>
+            <p className="text-[11px] mt-1" style={{ color: "#7b7fa3" }}>
+              Beneficiário: {cachedMerchantName || "ainda não detectado — gere 1 PIX de teste pra descobrir"}
+            </p>
           </div>
           <p className="text-xs mb-3" style={{ color: "#7b7fa3" }}>
             Gere um PIX de teste de R$5,50 para verificar o beneficiário ativo.

@@ -3,8 +3,9 @@
 // deploy. Pedido explícito: "se eu falar volta pra Flevo, você volta na hora".
 import { flevopayConfigured, flevopayCreatePix, flevopayGetTransaction } from "./flevopay";
 import { paradiseConfigured, paradiseCreatePix, paradiseGetTransaction } from "./paradise";
+import { prisma } from "./prisma";
 
-const ACTIVE_GATEWAY: "flevopay" | "paradise" = "flevopay";
+const ACTIVE_GATEWAY: "flevopay" | "paradise" = "paradise";
 
 export const activeGatewayName = ACTIVE_GATEWAY;
 
@@ -14,12 +15,31 @@ function gatewayLabel(): string {
 
 export const activeGatewayLabel = gatewayLabel();
 
+// Chave onde fica o último "Beneficiário do pagamento" visto (o nome por trás
+// do CNPJ que recebe o PIX) de cada gateway — só vem de verdade na resposta da
+// API ao gerar um PIX, então é cacheado aqui pra aparecer no dashboard sem
+// precisar gerar um PIX novo toda vez.
+const MERCHANT_NAME_KEY = `merchantName_${ACTIVE_GATEWAY}`;
+
+export async function getCachedMerchantName(): Promise<string | null> {
+  const row = await prisma.siteSetting.findUnique({ where: { key: MERCHANT_NAME_KEY } }).catch(() => null);
+  return row?.value || null;
+}
+
 export function gatewayConfigured(): boolean {
   return ACTIVE_GATEWAY === "paradise" ? paradiseConfigured() : flevopayConfigured();
 }
 
-export function gatewayCreatePix(params: Parameters<typeof flevopayCreatePix>[0]) {
-  return ACTIVE_GATEWAY === "paradise" ? paradiseCreatePix(params) : flevopayCreatePix(params);
+export async function gatewayCreatePix(params: Parameters<typeof flevopayCreatePix>[0]) {
+  const result = ACTIVE_GATEWAY === "paradise" ? await paradiseCreatePix(params) : await flevopayCreatePix(params);
+  if (result.merchantName) {
+    prisma.siteSetting.upsert({
+      where: { key: MERCHANT_NAME_KEY },
+      update: { value: result.merchantName },
+      create: { key: MERCHANT_NAME_KEY, value: result.merchantName },
+    }).catch(() => {});
+  }
+  return result;
 }
 
 export function gatewayGetTransaction(id: string) {
