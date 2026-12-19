@@ -189,7 +189,11 @@ export async function GET(req: NextRequest) {
   }
 
   const { toProcessing, toShipped } = await advanceOrderStages();
-  const { reminders, recoveries } = await sendPendingCartEmails(since);
+  // Desligado em 19/12/2026: 17 lembretes + 17 cupons de 10% enviados, 0 usados,
+  // 0 vendas recuperadas — sem retorno nenhum até agora. Função continua pronta
+  // em sendPendingCartEmails(), é só chamar de novo se quiser retomar.
+  const reminders = 0;
+  const recoveries = 0;
 
   return NextResponse.json({ checked: pendingOrders.length, confirmed, toProcessing, toShipped, reminders, recoveries });
 }
