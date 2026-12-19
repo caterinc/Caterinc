@@ -1,16 +1,19 @@
-// Seletor do gateway de pagamento ativo. Os dois ficam sempre prontos no código
+// Seletor do gateway de pagamento ativo. Todos ficam sempre prontos no código
 // (nenhum é removido ao trocar) — trocar é só mudar ACTIVE_GATEWAY aqui e dar
 // deploy. Pedido explícito: "se eu falar volta pra Flevo, você volta na hora".
 import { flevopayConfigured, flevopayCreatePix, flevopayGetTransaction } from "./flevopay";
 import { paradiseConfigured, paradiseCreatePix, paradiseGetTransaction } from "./paradise";
+import { mercadopagoConfigured, mercadopagoCreatePix, mercadopagoGetTransaction } from "./mercadopago";
 import { prisma } from "./prisma";
 
-const ACTIVE_GATEWAY: "flevopay" | "paradise" = "paradise";
+const ACTIVE_GATEWAY: "flevopay" | "paradise" | "mercadopago" = "mercadopago";
 
 export const activeGatewayName = ACTIVE_GATEWAY;
 
 function gatewayLabel(): string {
-  return ACTIVE_GATEWAY === "paradise" ? "Paradise" : "FlevoPay";
+  if (ACTIVE_GATEWAY === "paradise") return "Paradise";
+  if (ACTIVE_GATEWAY === "mercadopago") return "Mercado Pago";
+  return "FlevoPay";
 }
 
 export const activeGatewayLabel = gatewayLabel();
@@ -27,11 +30,17 @@ export async function getCachedMerchantName(): Promise<string | null> {
 }
 
 export function gatewayConfigured(): boolean {
-  return ACTIVE_GATEWAY === "paradise" ? paradiseConfigured() : flevopayConfigured();
+  if (ACTIVE_GATEWAY === "paradise") return paradiseConfigured();
+  if (ACTIVE_GATEWAY === "mercadopago") return mercadopagoConfigured();
+  return flevopayConfigured();
 }
 
 export async function gatewayCreatePix(params: Parameters<typeof flevopayCreatePix>[0]) {
-  const result = ACTIVE_GATEWAY === "paradise" ? await paradiseCreatePix(params) : await flevopayCreatePix(params);
+  const result = ACTIVE_GATEWAY === "paradise"
+    ? await paradiseCreatePix(params)
+    : ACTIVE_GATEWAY === "mercadopago"
+    ? await mercadopagoCreatePix(params)
+    : await flevopayCreatePix(params);
   if (result.merchantName) {
     prisma.siteSetting.upsert({
       where: { key: MERCHANT_NAME_KEY },
@@ -43,5 +52,7 @@ export async function gatewayCreatePix(params: Parameters<typeof flevopayCreateP
 }
 
 export function gatewayGetTransaction(id: string) {
-  return ACTIVE_GATEWAY === "paradise" ? paradiseGetTransaction(id) : flevopayGetTransaction(id);
+  if (ACTIVE_GATEWAY === "paradise") return paradiseGetTransaction(id);
+  if (ACTIVE_GATEWAY === "mercadopago") return mercadopagoGetTransaction(id);
+  return flevopayGetTransaction(id);
 }
